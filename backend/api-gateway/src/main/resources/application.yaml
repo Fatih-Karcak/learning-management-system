@@ -1,5 +1,9 @@
 server:
   port: 8080
+  # Caddy, istemci IP'sini X-Forwarded-For ile iletir. Tomcat yalnızca iç ağdaki
+  # (10/8, 172.16/12, 192.168/16, 127/8) proxy'lere güvenir; böylece hız sınırı
+  # proxy'nin değil gerçek istemcinin IP'sine uygulanır.
+  forward-headers-strategy: native
 
 spring:
   config:
@@ -17,7 +21,7 @@ spring:
       enabled: true
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET}
 
 services:
   user:

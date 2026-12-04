@@ -33,6 +33,15 @@ for (const key of ["APP_DOMAIN", "S3_DOMAIN"])
     /example\./.test(vars[key])
   )
     failures.push(`${key}: gerçek alan adı gerekli`);
+// Eski sürümlerin varsayılanı; internetteki örnek kodlarda yayımlanmış bir anahtardır.
+if (
+  /^404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970$/i.test(
+    vars.JWT_SECRET || "",
+  )
+)
+  failures.push("JWT_SECRET: herkesçe bilinen örnek anahtar kullanılamaz");
+if (vars.JWT_SECRET && vars.JWT_SECRET === vars.MFA_ENCRYPTION_KEY)
+  failures.push("MFA_ENCRYPTION_KEY, JWT_SECRET ile aynı olamaz");
 if (vars.APP_DOMAIN === vars.S3_DOMAIN)
   failures.push("Uygulama ve S3 alan adları farklı olmalı");
 for (const key of ["TLS_EMAIL", "MAIL_HOST", "MAIL_FROM"])

@@ -60,3 +60,26 @@ test('supports Windows CRLF checkouts without leaving empty keys', (t) => {
   assert.match(content, /^JWT_SECRET=[a-f0-9]{64}\r$/m);
   assert.match(content, /^INTERNAL_API_KEY=[a-f0-9]{64}\r$/m);
 });
+
+test('generates an MFA encryption key independent from the JWT key', (t) => {
+  const directory = fixture(t);
+  const result = initializeLocalEnvironment({ directory, environment: {} });
+  const contents = readFileSync(result.path, 'utf8');
+  const jwt = contents.match(/^JWT_SECRET=(.+)$/m)?.[1];
+  const mfa = contents.match(/^APP_MFA_ENCRYPTION_KEY=(.+)$/m)?.[1];
+  assert.match(mfa, /^[a-f0-9]{64}$/);
+  assert.notEqual(mfa, jwt);
+});
+
+test('adds keys missing from an older file without touching existing values', (t) => {
+  const directory = fixture(t);
+  const target = join(directory, '.env');
+  const older = `DB_HOST=localhost\nJWT_SECRET=${'a'.repeat(64)}\nINTERNAL_API_KEY=${'b'.repeat(64)}`;
+  writeFileSync(target, older);
+  const result = initializeLocalEnvironment({ directory, environment: {} });
+  const contents = readFileSync(target, 'utf8');
+  assert.equal(result.created, false);
+  assert.deepEqual(result.added, ['APP_MFA_ENCRYPTION_KEY']);
+  assert.ok(contents.startsWith(`${older}\n`));
+  assert.match(contents, /^APP_MFA_ENCRYPTION_KEY=[a-f0-9]{64}\n$/m);
+});

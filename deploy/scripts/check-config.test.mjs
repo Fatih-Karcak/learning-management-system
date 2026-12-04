@@ -91,3 +91,19 @@ test("rejects invalid SMTP flags and ports", () => {
   assert.match(result.output, /MAIL_PORT/);
   assert.match(result.output, /MAIL_SMTP_STARTTLS/);
 });
+
+test("rejects the publicly known example JWT key", () => {
+  const result = check({
+    JWT_SECRET:
+      "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.output, /JWT_SECRET: herkesçe bilinen/);
+});
+
+test("requires the MFA encryption key to differ from the JWT key", () => {
+  const shared = randomBytes(32).toString("hex");
+  const result = check({ JWT_SECRET: shared, MFA_ENCRYPTION_KEY: shared });
+  assert.equal(result.status, 1);
+  assert.match(result.output, /MFA_ENCRYPTION_KEY, JWT_SECRET ile aynı olamaz/);
+});

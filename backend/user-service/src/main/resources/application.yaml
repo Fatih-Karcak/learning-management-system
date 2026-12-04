@@ -38,7 +38,7 @@ spring:
         spring.json.add.type.headers: false
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET}
   access-token-expiration: 86400000    # 24 saat
   refresh-token-expiration: 604800000  # 7 gün
 
@@ -58,3 +58,9 @@ logging:
 
 internal:
   api-key: ${INTERNAL_API_KEY:}
+
+app:
+  mfa:
+    # TOTP gizli anahtarlarını şifreler. JWT_SECRET'ten bağımsız olmalıdır;
+    # tanımlı değilse servis başlamaz. Yerelde setup-local-env.mjs üretir.
+    encryption-key: ${APP_MFA_ENCRYPTION_KEY}

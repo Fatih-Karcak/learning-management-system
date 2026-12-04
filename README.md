@@ -108,7 +108,7 @@ docker compose up -d
 sh user-service/mvnw -B -DskipTests package
 ```
 
-`setup-local-env.mjs` creates a shared `backend/.env` file that is excluded from Git. All services must use the same `JWT_SECRET` and `INTERNAL_API_KEY`. These local settings are not substitutes for production configuration.
+`setup-local-env.mjs` creates a shared `backend/.env` file that is excluded from Git. All services must use the same `JWT_SECRET` and `INTERNAL_API_KEY`; user-service also needs a separate `APP_MFA_ENCRYPTION_KEY`. Services refuse to start when these keys are missing, so there is no insecure built-in default. Rerunning the script on an existing file only adds missing keys. These local settings are not substitutes for production configuration.
 
 Here, `docker compose up -d` starts the infrastructure, while the Maven command generates the JAR files.
 

@@ -27,6 +27,15 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Page<Payment> findByStudentIdAndStatus(
             UUID studentId, PaymentStatus status, Pageable pageable);
 
+    /** Aynı öğrenci+kurs için eşzamanlı ödeme başlatmayı işlem sonuna kadar sıraya sokar. */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))) l", nativeQuery = true)
+    Integer lockCheckout(String key);
+
+    Optional<Payment> findFirstByStudentIdAndCourseIdAndStatusOrderByCreatedAtDesc(
+            UUID studentId, UUID courseId, PaymentStatus status);
+
+    long countByStudentIdAndCourseId(UUID studentId, UUID courseId);
+
     boolean existsByStudentIdAndCourseIdAndStatus(
             UUID studentId, UUID courseId, PaymentStatus status);
 

@@ -19,8 +19,25 @@ public class MfaService {
 
     private final JdbcTemplate jdbc;
 
-    @Value("${app.mfa.encryption-key:${jwt.secret}}")
+    @Value("${app.mfa.encryption-key}")
     private String encryptionKey;
+
+    /**
+     * Eski sürümler MFA anahtarı olarak JWT anahtarını kullanıyordu. Bu kayıtlar yalnızca
+     * okunabilsin diye tutulur; başarılı doğrulamada yeni anahtarla yeniden şifrelenir.
+     */
+    @Value("${jwt.secret:}")
+    private String legacyEncryptionKey;
+
+    @jakarta.annotation.PostConstruct
+    void validateEncryptionKey() {
+        if (encryptionKey == null || encryptionKey.length() < 32) throw new IllegalStateException(
+            "APP_MFA_ENCRYPTION_KEY en az 32 karakter olmalıdır"
+        );
+        if (encryptionKey.equals(legacyEncryptionKey)) throw new IllegalStateException(
+            "APP_MFA_ENCRYPTION_KEY, JWT_SECRET ile aynı olamaz"
+        );
+    }
 
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -87,10 +104,11 @@ public class MfaService {
         long step = System.currentTimeMillis() / 30000,
             last = ((Number) r.get("last_step")).longValue(),
             accepted = -1;
+        Decrypted stored = decrypt((String) r.get("secret"));
         if (code != null && code.matches("[0-9]{6}")) for (long s = step - 1; s <= step + 1; s++) if (
             s > last &&
             MessageDigest.isEqual(
-                totp(decrypt((String) r.get("secret")), s).getBytes(StandardCharsets.UTF_8),
+                totp(stored.secret(), s).getBytes(StandardCharsets.UTF_8),
                 code.getBytes(StandardCharsets.UTF_8)
             )
         ) accepted = s;
@@ -104,6 +122,11 @@ public class MfaService {
         jdbc.update(
             "update user_mfa set enabled=true,last_step=?,failed_attempts=0,locked_until=null where user_id=?",
             accepted,
+            user
+        );
+        if (stored.legacy()) jdbc.update(
+            "update user_mfa set secret=? where user_id=?",
+            encrypt(stored.secret()),
             user
         );
     }
@@ -139,21 +162,21 @@ public class MfaService {
         }
     }
 
-    private SecretKeySpec key() throws GeneralSecurityException {
+    private static SecretKeySpec key(String material) throws GeneralSecurityException {
         return new SecretKeySpec(
-            MessageDigest.getInstance("SHA-256").digest(
-                ("lms-mfa-v1:" + encryptionKey).getBytes(StandardCharsets.UTF_8)
-            ),
+            MessageDigest.getInstance("SHA-256").digest(("lms-mfa-v1:" + material).getBytes(StandardCharsets.UTF_8)),
             "AES"
         );
     }
+
+    record Decrypted(String secret, boolean legacy) {}
 
     private String encrypt(String raw) {
         try {
             byte[] nonce = new byte[12];
             new SecureRandom().nextBytes(nonce);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, key(), new GCMParameterSpec(128, nonce));
+            c.init(Cipher.ENCRYPT_MODE, key(encryptionKey), new GCMParameterSpec(128, nonce));
             byte[] data = c.doFinal(raw.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(
                 ByteBuffer.allocate(12 + data.length)
@@ -166,14 +189,25 @@ public class MfaService {
         }
     }
 
-    private String decrypt(String raw) {
+    Decrypted decrypt(String raw) {
+        byte[] b = Base64.getDecoder().decode(raw);
         try {
-            byte[] b = Base64.getDecoder().decode(raw);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Arrays.copyOf(b, 12)));
-            return new String(c.doFinal(Arrays.copyOfRange(b, 12, b.length)), StandardCharsets.UTF_8);
+            return new Decrypted(decrypt(b, encryptionKey), false);
+        } catch (AEADBadTagException current) {
+            if (legacyEncryptionKey == null || legacyEncryptionKey.isEmpty()) throw new IllegalStateException(current);
+            try {
+                return new Decrypted(decrypt(b, legacyEncryptionKey), true);
+            } catch (GeneralSecurityException legacy) {
+                throw new IllegalStateException(current);
+            }
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String decrypt(byte[] b, String material) throws GeneralSecurityException {
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, key(material), new GCMParameterSpec(128, Arrays.copyOf(b, 12)));
+        return new String(c.doFinal(Arrays.copyOfRange(b, 12, b.length)), StandardCharsets.UTF_8);
     }
 }

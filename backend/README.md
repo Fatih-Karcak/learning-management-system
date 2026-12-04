@@ -27,7 +27,7 @@ Yerel geliştirme için Node.js ile, depo kökünden bir kez çalıştırın:
 node .\backend\scripts\setup-local-env.mjs
 ```
 
-Bu komut `backend/.env` dosyasını örnek Compose ayarlarıyla oluşturur; `JWT_SECRET` ve `INTERNAL_API_KEY` için ayrı rastgele anahtarlar üretir. Terminalde mevcut anahtarlar varsa onları kullanır. Var olan `.env` dosyasına dokunmaz, hiçbir anahtarı ekrana yazmaz. Dosya Git tarafından yok sayılır. Bu işlemden sonra **tüm backend servislerini yeniden başlatın**; kullanıcı servisi, gateway ve enrollment aynı anahtarları kullanmalıdır.
+Bu komut `backend/.env` dosyasını örnek Compose ayarlarıyla oluşturur; `JWT_SECRET`, `INTERNAL_API_KEY` ve `APP_MFA_ENCRYPTION_KEY` için ayrı rastgele anahtarlar üretir. Terminalde mevcut anahtarlar varsa onları kullanır. Var olan `.env` dosyasındaki değerleri değiştirmez; yalnızca eksik anahtarları (ör. eski dosyalarda olmayan `APP_MFA_ENCRYPTION_KEY`) ekler ve hiçbir anahtarı ekrana yazmaz. Bu anahtarlar için yerleşik varsayılan yoktur; eksikse servisler başlamaz. Dosya Git tarafından yok sayılır. Bu işlemden sonra **tüm backend servislerini yeniden başlatın**; kullanıcı servisi, gateway ve enrollment aynı anahtarları kullanmalıdır.
 
 Spring servisleri ortak `.env` dosyasını depo kökü, `backend/` veya bir servis klasöründen başlatıldıklarında otomatik yükler. IntelliJ'de ana sınıfı yeniden çalıştırmanız yeterlidir. İşletim sistemi ortam değişkenleri ve JVM/komut satırı ayarları dosyadan daha yüksek önceliklidir; IDE'de eski/boş `INTERNAL_API_KEY` veya `JWT_SECRET` ayarları varsa kaldırın ya da ortak değerlerle eşleştirin.
 
@@ -38,7 +38,7 @@ cd .\backend\enrollment-service
 .\mvnw.cmd spring-boot:run
 ```
 
-Üretimde yerel örnek parolaları kullanmayın; değerleri güvenli süreç ortamından sağlayın. Tüm servislerde aynı `JWT_SECRET` ve en az 32 karakterlik aynı `INTERNAL_API_KEY` kullanılmalıdır. `DB_PASSWORD`, `MINIO_ACCESS_KEY` ve `MINIO_SECRET_KEY` kullanılan PostgreSQL/S3 hizmetiyle eşleşmelidir. Ortak `.env` dosyasını elle hazırlayacaksanız `KEY=value` biçimini kullanın; `export` veya tırnak eklemeyin.
+Üretimde yerel örnek parolaları kullanmayın; değerleri güvenli süreç ortamından sağlayın. Tüm servislerde aynı `JWT_SECRET` ve en az 32 karakterlik aynı `INTERNAL_API_KEY` kullanılmalıdır. user-service ayrıca `JWT_SECRET`'ten farklı, en az 32 karakterlik `APP_MFA_ENCRYPTION_KEY` ister; eski sürümlerde JWT anahtarıyla şifrelenmiş TOTP kayıtları okunmaya devam eder ve ilk başarılı doğrulamada yeni anahtarla yeniden şifrelenir. `DB_PASSWORD`, `MINIO_ACCESS_KEY` ve `MINIO_SECRET_KEY` kullanılan PostgreSQL/S3 hizmetiyle eşleşmelidir. Ortak `.env` dosyasını elle hazırlayacaksanız `KEY=value` biçimini kullanın; `export` veya tırnak eklemeyin.
 
 Ödeme için `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` backend'e; yayınlanabilir Stripe anahtarı frontend'e aittir. E-posta doğrulama bağlantılarının arayüzde açılması için bildirim servisinde `APP_FRONTEND_BASE_URL` kullanın.
 

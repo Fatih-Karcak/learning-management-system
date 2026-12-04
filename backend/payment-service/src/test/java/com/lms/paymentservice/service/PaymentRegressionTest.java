@@ -9,6 +9,7 @@ import com.lms.paymentservice.fraud.*;
 import com.lms.paymentservice.mapper.PaymentMapper;
 import com.lms.paymentservice.repository.PaymentRepository;
 import com.stripe.model.PaymentIntent;
+import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
@@ -34,8 +35,8 @@ class PaymentRegressionTest {
 
     @Test void duplicateSuccessEnqueuesEachEventOnce() {
         var payment = payment(PaymentStatus.PENDING);
-        service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null);
-        service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null);
+        service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null, 10000L, "try");
+        service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null, 10000L, "try");
         assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
         verify(payments, times(1)).save(payment);
         verify(outbox, times(1)).enqueue(eq("payment-completed"), eq(payment.getId().toString()), any());
@@ -46,7 +47,7 @@ class PaymentRegressionTest {
         for (PaymentStatus state : new PaymentStatus[]{PaymentStatus.REFUNDED,
                 PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.CANCELLED, PaymentStatus.COMPLETED}) {
             var payment = payment(state);
-            service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null);
+            service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null, 10000L, "try");
             assertEquals(state, payment.getStatus());
         }
         verifyNoInteractions(outbox);
@@ -74,13 +75,90 @@ class PaymentRegressionTest {
         });
         var intent = new PaymentIntent(); intent.setId("pi_local_test"); intent.setClientSecret("local-test-only");
         try (var stripe = mockStatic(PaymentIntent.class)) {
-            stripe.when(() -> PaymentIntent.create(any(PaymentIntentCreateParams.class))).thenReturn(intent);
+            stripe.when(() -> PaymentIntent.create(any(PaymentIntentCreateParams.class), any(RequestOptions.class)))
+                    .thenReturn(intent);
             var request = new CreatePaymentIntentRequest(); request.setCourseId(courseId);
             var response = service.createPaymentIntent(request, studentId);
             assertEquals(new BigDecimal("80.00"), response.getAmount());
             assertNotNull(response.getPaymentId());
-            stripe.verify(() -> PaymentIntent.create(argThat((PaymentIntentCreateParams params) ->
-                    params.getAmount() == 8000L && "try".equals(params.getCurrency()))));
+            stripe.verify(() -> PaymentIntent.create(
+                    argThat((PaymentIntentCreateParams params) ->
+                            params.getAmount() == 8000L && "try".equals(params.getCurrency())),
+                    argThat((RequestOptions options) -> options.getIdempotencyKey()
+                            .equals("lms-checkout-" + studentId + "-" + courseId + "-8000-0"))));
         }
+        verify(payments).lockCheckout(studentId + ":" + courseId);
+    }
+
+    @Test void successWithDifferentAmountOrCurrencyDoesNotUnlockTheCourse() {
+        for (Object[] received : new Object[][]{{1L, "try"}, {10000L, "usd"}, {null, "try"}}) {
+            var payment = payment(PaymentStatus.PENDING);
+            service.handlePaymentSucceeded("pi_local_test", "ch_local_test", null,
+                    (Long) received[0], (String) received[1]);
+            assertEquals(PaymentStatus.PENDING, payment.getStatus());
+            assertNotNull(payment.getFailureReason());
+        }
+        verifyNoInteractions(outbox);
+    }
+
+    @Test void canceledIntentClosesOnlyUnfinishedPayments() {
+        var pending = payment(PaymentStatus.PENDING);
+        service.handlePaymentCanceled("pi_local_test");
+        assertEquals(PaymentStatus.CANCELLED, pending.getStatus());
+        var completed = payment(PaymentStatus.COMPLETED);
+        service.handlePaymentCanceled("pi_local_test");
+        assertEquals(PaymentStatus.COMPLETED, completed.getStatus());
+    }
+
+    @Test void amountsAreConvertedToKurusWithoutTruncation() {
+        assertEquals(8000L, PaymentService.toMinorUnits(new BigDecimal("80")));
+        assertEquals(1999L, PaymentService.toMinorUnits(new BigDecimal("19.99")));
+        assertEquals(1999L, PaymentService.toMinorUnits(new BigDecimal("19.990")));
+        assertThrows(com.lms.paymentservice.exception.PaymentFailedException.class,
+                () -> PaymentService.toMinorUnits(new BigDecimal("19.999")));
+    }
+
+    @Test void repeatedCheckoutReusesTheUnpaidIntentInsteadOfCreatingAnother() throws Exception {
+        UUID courseId = UUID.randomUUID(); UUID studentId = UUID.randomUUID();
+        when(courses.getCoursePrice(courseId)).thenReturn(new CoursePriceResult(true,
+                new CoursePriceResponse(courseId, "Test Course", null, "Instructor",
+                        new BigDecimal("100.00"), new BigDecimal("80.00"), "PUBLISHED")));
+        var existing = Payment.builder().id(UUID.randomUUID()).studentId(studentId).courseId(courseId)
+                .amount(new BigDecimal("80.00")).courseTitle("Test Course")
+                .stripePaymentIntentId("pi_existing").status(PaymentStatus.PENDING).build();
+        when(payments.findFirstByStudentIdAndCourseIdAndStatusOrderByCreatedAtDesc(
+                studentId, courseId, PaymentStatus.PENDING)).thenReturn(Optional.of(existing));
+        var intent = new PaymentIntent(); intent.setId("pi_existing"); intent.setClientSecret("existing-secret");
+        intent.setStatus("requires_payment_method"); intent.setAmount(8000L);
+        try (var stripe = mockStatic(PaymentIntent.class)) {
+            stripe.when(() -> PaymentIntent.retrieve("pi_existing")).thenReturn(intent);
+            var request = new CreatePaymentIntentRequest(); request.setCourseId(courseId);
+            var response = service.createPaymentIntent(request, studentId);
+            assertEquals(existing.getId(), response.getPaymentId());
+            assertEquals("existing-secret", response.getClientSecret());
+            stripe.verify(() -> PaymentIntent.create(any(PaymentIntentCreateParams.class), any(RequestOptions.class)),
+                    never());
+        }
+        verifyNoInteractions(fraud);
+        verify(payments, never()).save(any());
+    }
+
+    @Test void checkoutIsRefusedWhileAPreviousPaymentIsStillProcessing() {
+        UUID courseId = UUID.randomUUID(); UUID studentId = UUID.randomUUID();
+        when(courses.getCoursePrice(courseId)).thenReturn(new CoursePriceResult(true,
+                new CoursePriceResponse(courseId, "Test Course", null, "Instructor",
+                        new BigDecimal("80.00"), new BigDecimal("80.00"), "PUBLISHED")));
+        var existing = Payment.builder().id(UUID.randomUUID()).studentId(studentId).courseId(courseId)
+                .amount(new BigDecimal("80.00")).stripePaymentIntentId("pi_busy").status(PaymentStatus.PENDING).build();
+        when(payments.findFirstByStudentIdAndCourseIdAndStatusOrderByCreatedAtDesc(
+                studentId, courseId, PaymentStatus.PENDING)).thenReturn(Optional.of(existing));
+        var intent = new PaymentIntent(); intent.setId("pi_busy"); intent.setStatus("processing");
+        try (var stripe = mockStatic(PaymentIntent.class)) {
+            stripe.when(() -> PaymentIntent.retrieve("pi_busy")).thenReturn(intent);
+            var request = new CreatePaymentIntentRequest(); request.setCourseId(courseId);
+            assertThrows(com.lms.paymentservice.exception.PaymentFailedException.class,
+                    () -> service.createPaymentIntent(request, studentId));
+        }
+        assertEquals(PaymentStatus.PENDING, existing.getStatus());
     }
 }

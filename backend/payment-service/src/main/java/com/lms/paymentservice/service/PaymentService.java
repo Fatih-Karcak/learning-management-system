@@ -16,6 +16,7 @@ import com.lms.paymentservice.mapper.PaymentMapper;
 import com.lms.paymentservice.repository.PaymentRepository;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
+import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,9 +42,16 @@ public class PaymentService {
     private final OutboxService outboxService;
     private final PaymentMapper paymentMapper;
 
+    /** Stripe'ın ödeme durumları: bu durumlardaki bir intent aynı ödeme için tekrar kullanılabilir. */
+    private static final java.util.Set<String> REUSABLE_INTENT_STATES =
+            java.util.Set.of("requires_payment_method", "requires_confirmation", "requires_action");
+
     @Transactional
     public PaymentIntentResponse createPaymentIntent(
             CreatePaymentIntentRequest request, UUID studentId) {
+
+        // Çift tıklama veya paralel sekmeler aynı kurs için birden fazla intent oluşturmasın.
+        paymentRepository.lockCheckout(studentId + ":" + request.getCourseId());
 
         if (paymentRepository.existsByStudentIdAndCourseIdAndStatus(
                 studentId, request.getCourseId(), PaymentStatus.COMPLETED)) {
@@ -72,6 +80,10 @@ public class PaymentService {
         if (amount.signum() < 0 || amount.compareTo(course.price()) > 0) {
             throw new PaymentFailedException("Kurs fiyatı geçersiz");
         }
+        long amountMinor = toMinorUnits(amount);
+
+        PaymentIntentResponse pending = reusePendingIntent(studentId, request.getCourseId(), amount);
+        if (pending != null) return pending;
 
         // ── ADIM 2: GERÇEK PARALEL İŞ ──
         // Şimdi elimizde gerçek tutar var. Tutar bazlı kural kontrolü
@@ -108,7 +120,9 @@ public class PaymentService {
         }
 
         // ── ADIM 3: Stripe + DB kaydı (öncekiyle aynı) ──
-        PaymentIntent intent = createStripeIntent(amount, course.title(), studentId);
+        String idempotencyKey = "lms-checkout-" + studentId + "-" + request.getCourseId() + "-" + amountMinor
+                + "-" + paymentRepository.countByStudentIdAndCourseId(studentId, request.getCourseId());
+        PaymentIntent intent = createStripeIntent(amountMinor, course.title(), studentId, idempotencyKey);
 
         Payment payment = Payment.builder()
                 .studentId(studentId)
@@ -138,7 +152,7 @@ public class PaymentService {
     // Stripe Webhook'tan çağrılır
     @Transactional
     public void handlePaymentSucceeded(String stripeIntentId, String chargeId,
-                                       String receiptUrl) {
+                                       String receiptUrl, Long receivedMinor, String currency) {
         Payment payment = paymentRepository
                 .findByStripePaymentIntentIdForUpdate(stripeIntentId)
                 .orElseThrow(() -> new PaymentNotFoundException(
@@ -147,6 +161,17 @@ public class PaymentService {
         if (payment.getStatus() != PaymentStatus.PENDING
                 && payment.getStatus() != PaymentStatus.PROCESSING
                 && payment.getStatus() != PaymentStatus.FAILED) {
+            return;
+        }
+        // Kaydedilen tutar ve para birimi Stripe'ın tahsil ettiğiyle aynı değilse kurs açılmaz.
+        long expectedMinor = toMinorUnits(payment.getAmount());
+        String expectedCurrency = payment.getCurrency() == null ? "try" : payment.getCurrency();
+        if (receivedMinor == null || receivedMinor != expectedMinor
+                || currency == null || !expectedCurrency.equalsIgnoreCase(currency)) {
+            log.error("Ödeme tutarı uyuşmuyor, manuel inceleme gerekli: payment={} beklenen={} {} gelen={} {}",
+                    payment.getId(), expectedMinor, expectedCurrency, receivedMinor, currency);
+            payment.setFailureReason("Tahsil edilen tutar kayıtla uyuşmuyor; manuel inceleme gerekli");
+            paymentRepository.save(payment);
             return;
         }
         payment.setStatus(PaymentStatus.COMPLETED);
@@ -198,6 +223,19 @@ public class PaymentService {
                 });
     }
 
+    @Transactional
+    public void handlePaymentCanceled(String stripeIntentId) {
+        paymentRepository.findByStripePaymentIntentIdForUpdate(stripeIntentId)
+                .ifPresent(payment -> {
+                    if (payment.getStatus() != PaymentStatus.PENDING
+                            && payment.getStatus() != PaymentStatus.PROCESSING
+                            && payment.getStatus() != PaymentStatus.FAILED) return;
+                    payment.setStatus(PaymentStatus.CANCELLED);
+                    paymentRepository.save(payment);
+                    log.info("Ödeme iptal edildi: {}", payment.getId());
+                });
+    }
+
     public PaymentResponse getPayment(UUID paymentId, UUID studentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new PaymentNotFoundException(
@@ -215,11 +253,62 @@ public class PaymentService {
                 .map(paymentMapper::toResponse);
     }
 
+    /** TRY tutarını kuruşa çevirir; kuruştan küçük bir kesir varsa sessizce yuvarlamak yerine reddeder. */
+    static long toMinorUnits(BigDecimal amount) {
+        try {
+            return amount.movePointRight(2).longValueExact();
+        } catch (ArithmeticException e) {
+            throw new PaymentFailedException("Kurs fiyatı kuruş hassasiyetinde olmalıdır");
+        }
+    }
+
+    /**
+     * Aynı öğrenci ve kurs için henüz ödenmemiş bir intent varsa onu döndürür.
+     * Fiyat değiştiyse veya intent artık kullanılamıyorsa eski kaydı iptal eder ve null döner.
+     */
+    private PaymentIntentResponse reusePendingIntent(UUID studentId, UUID courseId, BigDecimal amount) {
+        var existing = paymentRepository.findFirstByStudentIdAndCourseIdAndStatusOrderByCreatedAtDesc(
+                studentId, courseId, PaymentStatus.PENDING);
+        if (existing.isEmpty()) return null;
+        Payment payment = existing.get();
+        PaymentIntent intent;
+        try {
+            intent = PaymentIntent.retrieve(payment.getStripePaymentIntentId());
+        } catch (StripeException e) {
+            log.error("Stripe hatası: {}", e.getMessage());
+            throw new PaymentFailedException("Stripe bağlantı hatası: " + e.getMessage());
+        }
+        if ("processing".equals(intent.getStatus()) || "succeeded".equals(intent.getStatus())) {
+            throw new PaymentFailedException("Bu kurs için ödemeniz işleniyor; lütfen birkaç dakika sonra kontrol edin");
+        }
+        boolean sameAmount = payment.getAmount() != null && payment.getAmount().compareTo(amount) == 0
+                && Long.valueOf(toMinorUnits(amount)).equals(intent.getAmount());
+        if (sameAmount && REUSABLE_INTENT_STATES.contains(intent.getStatus())) {
+            return PaymentIntentResponse.builder()
+                    .paymentId(payment.getId())
+                    .clientSecret(intent.getClientSecret())
+                    .amount(payment.getAmount())
+                    .currency("TRY")
+                    .courseTitle(payment.getCourseTitle())
+                    .build();
+        }
+        if (REUSABLE_INTENT_STATES.contains(intent.getStatus())) {
+            try {
+                intent.cancel();
+            } catch (StripeException e) {
+                log.warn("Eski PaymentIntent iptal edilemedi: {}", e.getMessage());
+            }
+        }
+        payment.setStatus(PaymentStatus.CANCELLED);
+        paymentRepository.save(payment);
+        return null;
+    }
+
     private PaymentIntent createStripeIntent(
-            BigDecimal amount, String courseTitle, UUID studentId) {
+            long amountMinor, String courseTitle, UUID studentId, String idempotencyKey) {
         try {
             PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
-                    .setAmount(amount.multiply(BigDecimal.valueOf(100)).longValue())
+                    .setAmount(amountMinor)
                     .setCurrency("try")
                     .setDescription("LMS Kurs Satın Alma: " + courseTitle)
                     .putMetadata("studentId", studentId.toString())
@@ -229,7 +318,8 @@ public class PaymentService {
                                     .build())
                     .build();
 
-            return PaymentIntent.create(params);
+            return PaymentIntent.create(params,
+                    RequestOptions.builder().setIdempotencyKey(idempotencyKey).build());
 
         } catch (StripeException e) {
             log.error("Stripe hatası: {}", e.getMessage());
