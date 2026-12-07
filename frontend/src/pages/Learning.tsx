@@ -6,9 +6,13 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  ClipboardCheck,
   Download,
+  FileText,
+  ListChecks,
   Play,
   ShieldCheck,
+  type LucideIcon,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { api, body, date, lessonTypes, safeUrl } from '../api';
@@ -28,6 +32,13 @@ import {
 import VideoPlayer from '../VideoPlayer';
 import { LessonBookmarks, LessonMaterials, Announcements } from './Platform';
 import { QuizLesson, AssignmentLesson, LessonNotes, CourseDiscussion } from './LearningFeatures';
+
+const lessonIcons: Record<keyof typeof lessonTypes, LucideIcon> = {
+  VIDEO: Play,
+  ARTICLE: FileText,
+  QUIZ: ListChecks,
+  ASSIGNMENT: ClipboardCheck,
+};
 
 export function MyLearning() {
   const [page, setPage] = useState(0);
@@ -139,6 +150,13 @@ export function Learning() {
       setParams({ lesson: lesson.id }, { replace: true });
   }, [params, lesson, course.data, progress.data, setParams]);
   const current = progress.data?.find((p) => p.lessonId === lesson?.id);
+  const lessonIndex = lesson ? lessons.findIndex((l) => l.id === lesson.id) : -1;
+  const lessonTop = useRef<HTMLElement>(null);
+  const openLesson = (id: string) => {
+    setParams({ lesson: id });
+    // Bring the new lesson into view; otherwise the student stays at the bottom of the old one.
+    lessonTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const materials = useQuery({
     queryKey: ['materials', enrollment.data?.courseId, lesson?.id],
     queryFn: () =>
@@ -172,11 +190,7 @@ export function Learning() {
         method: 'PUT',
         body: body({ sectionId, watchedSeconds, completed }),
       }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['progress', enrollmentId] });
-      void client.invalidateQueries({ queryKey: ['enrollment', enrollmentId] });
-      void client.invalidateQueries({ queryKey: ['enrollments'] });
-    },
+    onSuccess: refreshProgress,
   });
   if (enrollment.error || course.error || progress.error)
     return (
@@ -217,7 +231,7 @@ export function Learning() {
         </div>
       </PageTitle>
       <div className="learning-layout">
-        <section className="lesson-content panel">
+        <section className="lesson-content panel" ref={lessonTop}>
           {lesson ? (
             <>
               <div className="lesson-heading">
@@ -319,14 +333,24 @@ export function Learning() {
                         : 'Ödevin eğitmen tarafından kabul edilince ders tamamlanır.'}
                   </p>
                 )}
-                {lessons.indexOf(lesson) + 1 < lessons.length && (
-                  <button
-                    className="button secondary"
-                    onClick={() => setParams({ lesson: lessons[lessons.indexOf(lesson) + 1].id })}
-                  >
-                    Sonraki ders <ArrowRight size={16} />
-                  </button>
-                )}
+                <div className="lesson-pager">
+                  {lessonIndex > 0 && (
+                    <button
+                      className="button secondary"
+                      onClick={() => openLesson(lessons[lessonIndex - 1].id)}
+                    >
+                      <ArrowLeft size={16} /> Önceki ders
+                    </button>
+                  )}
+                  {lessonIndex + 1 < lessons.length && (
+                    <button
+                      className="button secondary"
+                      onClick={() => openLesson(lessons[lessonIndex + 1].id)}
+                    >
+                      Sonraki ders <ArrowRight size={16} />
+                    </button>
+                  )}
+                </div>
               </div>
               <LessonMaterials courseId={e.courseId} lessonId={lesson.id} />
               <LessonBookmarks
@@ -361,26 +385,28 @@ export function Learning() {
           {course.data?.sections?.map((section) => (
             <div className="lesson-group" key={section.id}>
               <h4>{section.title}</h4>
-              {section.lessons?.map((l) => (
-                <button
-                  key={l.id}
-                  className={`lesson-nav ${l.id === lesson?.id ? 'selected' : ''}`}
-                  onClick={() => setParams({ lesson: l.id })}
-                >
-                  {progress.data?.find((p) => p.lessonId === l.id)?.status === 'COMPLETED' ? (
-                    <CheckCircle2 size={18} />
-                  ) : (
-                    <Play size={17} />
-                  )}
-                  <span>
-                    {l.title}
-                    <small>
-                      {lessonTypes[l.type]}
-                      {l.durationSeconds ? ` · ${Math.ceil(l.durationSeconds / 60)} dk` : ''}
-                    </small>
-                  </span>
-                </button>
-              ))}
+              {section.lessons?.map((l) => {
+                const done =
+                  progress.data?.find((p) => p.lessonId === l.id)?.status === 'COMPLETED';
+                const Icon = done ? CheckCircle2 : lessonIcons[l.type] || Play;
+                return (
+                  <button
+                    key={l.id}
+                    className={`lesson-nav ${l.id === lesson?.id ? 'selected' : ''} ${done ? 'done' : ''}`}
+                    aria-current={l.id === lesson?.id ? 'step' : undefined}
+                    onClick={() => openLesson(l.id)}
+                  >
+                    <Icon size={17} aria-label={done ? 'Tamamlandı' : undefined} />
+                    <span>
+                      {l.title}
+                      <small>
+                        {lessonTypes[l.type]}
+                        {l.durationSeconds ? ` · ${Math.ceil(l.durationSeconds / 60)} dk` : ''}
+                      </small>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           ))}
           {e.status === 'COMPLETED' && (

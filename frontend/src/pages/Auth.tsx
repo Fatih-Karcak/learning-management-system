@@ -12,6 +12,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+  // The two-step code is only needed for accounts with TOTP enabled, so it stays hidden until the
+  // user asks for it or the server says a code is required.
+  const [askOtp, setAskOtp] = useState(false);
   const requested = location.state?.from;
   const next =
     typeof requested === 'string' && requested.startsWith('/') && !requested.startsWith('//')
@@ -33,6 +36,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       navigate(next, { replace: true });
     } catch (e) {
       setError(e);
+      if (!register && e instanceof Error && /doğrulama kodu/i.test(e.message)) setAskOtp(true);
     } finally {
       setBusy(false);
     }
@@ -56,7 +60,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         <div className="story-footer">
           <span>01 — Keşfet</span>
           <span>02 — Öğren</span>
-          <span>03 — Geliş</span>
+          <span>03 — Gelişim</span>
         </div>
       </div>
       <section className="auth-form panel">
@@ -97,19 +101,30 @@ export function AuthPage({ register = false }: { register?: boolean }) {
               autoComplete={register ? 'new-password' : 'current-password'}
             />
           </Field>
+          {!register && askOtp && (
+            <Field label="Doğrulama kodu" hint="Doğrulayıcı uygulamandaki 6 haneli kod.">
+              <input
+                name="otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                autoFocus
+              />
+            </Field>
+          )}
           {!register && (
-            <>
-              <Field label="Doğrulama kodu (etkinleştirdiysen)">
-                <input
-                  name="otp"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                />
-              </Field>
-              <Link to="/forgot-password">Parolamı unuttum</Link>
-            </>
+            <div className="auth-links">
+              <Link className="text-link" to="/forgot-password">
+                Parolamı unuttum
+              </Link>
+              {!askOtp && (
+                <button type="button" className="text-link" onClick={() => setAskOtp(true)}>
+                  İki adımlı doğrulama kodum var
+                </button>
+              )}
+            </div>
           )}
           {register && (
             <Field label="Nasıl katılmak istersin?">
@@ -181,9 +196,26 @@ export function RecoverPassword({ reset = false }: { reset?: boolean }) {
   const [busy, setBusy] = useState(false),
     [done, setDone] = useState(false),
     [error, setError] = useState<unknown>();
+  if (reset && !params.get('token'))
+    return (
+      <section className="panel narrow">
+        <h1>Yeni parola belirle</h1>
+        <ErrorBox
+          error={
+            new Error('Sıfırlama bağlantısı eksik veya hatalı. E-postandaki bağlantıyı kullan.')
+          }
+        />
+        <Link className="button secondary" to="/forgot-password">
+          Yeni bağlantı iste
+        </Link>
+      </section>
+    );
   return (
     <section className="panel narrow">
       <h1>{reset ? 'Yeni parola belirle' : 'Parolamı unuttum'}</h1>
+      {!reset && (
+        <p>Hesabına kayıtlı e-posta adresini yaz; sana bir sıfırlama bağlantısı gönderelim.</p>
+      )}
       <form
         onSubmit={async (e) => {
           e.preventDefault();

@@ -1,4 +1,3 @@
-
 # Learning Management System
 
 An educational platform where students can enroll in courses and track their learning progress, instructors can create content, and administrators can review and approve published materials. The frontend is built with React 19 + TypeScript, and the backend uses Java 25 + Spring Boot. The frontend and backend are separate projects.
@@ -16,7 +15,7 @@ The free course workflow does not require payment. The existing Stripe payment/r
 | Administrator | Course approval or requesting revisions with explanations, user/role/status and category management, granting/revoking course enrollment with justification, handling support requests and content reports, reviewing activity history, and monitoring failed jobs.       |
 | Account       | Email verification, password reset, viewing/terminating sessions, optional TOTP authentication, notification preferences, personal data export, and account closure requests.                                                                                             |
 
-An account closure request deactivates the account and forwards it for administrator review. Physical data deletion/anonymization is handled according to the [data retention procedure](https://docs/PRIVACY_OPERATIONS.md?utm_source=chatgpt.com).
+An account closure request deactivates the account and forwards it for administrator review. Physical data deletion/anonymization is handled according to the [data retention procedure](docs/PRIVACY_OPERATIONS.md).
 
 ### How does a course become available to students?
 
@@ -26,7 +25,7 @@ An account closure request deactivates the account and forwards it for administr
 4. The course owner selects Submit for Review. An administrator previews the content and either approves it or requests revisions with an explanation. The approved version becomes available to students.
 5. Students enroll in the free course and complete lessons, quizzes, and assignments. Progress is calculated by the backend, and certificate generation is initiated when the course is completed.
 
-An accepted co-instructor can edit the draft and the course's media library. Submission for publication, team management, student reports, and grading remain the responsibility of the course owner. During concurrent editing, saving an outdated version does not overwrite another person's changes. Details: [Instructor authoring tools](https://docs/AUTHORING.md?utm_source=chatgpt.com).
+An accepted co-instructor can edit the draft and the course's media library. Submission for publication, team management, student reports, and grading remain the responsibility of the course owner. During concurrent editing, saving an outdated version does not overwrite another person's changes. Details: [Instructor authoring tools](docs/AUTHORING.md).
 
 ## Directory Structure and Responsibilities
 
@@ -80,9 +79,9 @@ bash deploy/scripts/staging.sh check
 | `http://127.0.0.1:19090` | Prometheus metrics                             |
 | `http://127.0.0.1:19000` | Address used for MinIO file links              |
 
-The initial administrator account is `admin@academy.localhost`. Retrieve the password from the `APP_BOOTSTRAP_ADMIN_PASSWORD` value in `deploy/.env.staging`. This file is excluded from Git and must not be shared. Further details, including removing the bootstrap administrator variables after the first login, are available in the [local staging guide](https://deploy/STAGING.md?utm_source=chatgpt.com).
+The initial administrator account is `admin@academy.localhost`. Retrieve the password from the `APP_BOOTSTRAP_ADMIN_PASSWORD` value in `deploy/.env.staging`. This file is excluded from Git and must not be shared. Further details, including removing the bootstrap administrator variables after the first login, are available in the [local staging guide](deploy/STAGING.md).
 
-This setup uses HTTP and allows local access only. For a publicly accessible deployment, follow the [VPS/HTTPS guide](https://deploy/README.md?utm_source=chatgpt.com).
+This setup uses HTTP and allows local access only. For a publicly accessible deployment, follow the [VPS/HTTPS guide](deploy/README.md).
 
 During the initial startup, source file uploads may temporarily return HTTP 503 while ClamAV downloads its signature database.
 
@@ -120,7 +119,7 @@ java --enable-preview -jar user-service/target/user-service-1.0.0.jar
 
 For other services, use the corresponding module's JAR file or run `sh mvnw spring-boot:run` from within the module.
 
-The shared POM provides the preview configuration when running through Maven. Refer to the [backend guide](https://backend/README.md?utm_source=chatgpt.com) for IDE/Windows instructions and environment variables.
+The shared POM provides the preview configuration when running through Maven. Refer to the [backend guide](backend/README.md) for IDE/Windows instructions and environment variables.
 
 | Service              | Development Port | Responsibility                                           |
 | -------------------- | ---------------- | -------------------------------------------------------- |
@@ -149,7 +148,7 @@ The interface opens at `http://localhost:5173`.
 
 By default, `/api` requests are forwarded to the gateway at `http://127.0.0.1:8080`. This can be changed using `API_TARGET` if needed.
 
-Additional configuration options are available in the [frontend guide](https://frontend/README.md?utm_source=chatgpt.com).
+Additional configuration options are available in the [frontend guide](frontend/README.md).
 
 ### Why are video processing and MinIO required?
 
@@ -165,7 +164,7 @@ If students can only see the title or text, first check the video attachment and
 
 In this development cloud environment, uploading, signed URLs, file persistence after restarts, and student video playback were verified using real MinIO, built from an official pinned source version.
 
-On a new machine, storage must be started separately. If the MinIO image registry is inaccessible, you can use the [build-image-from-source option](https://deploy/STAGING.md?utm_source=chatgpt.com#minio-kay%C4%B1t-deposuna-eri%C5%9Filemiyorsa).
+On a new machine, storage must be started separately. If the MinIO image registry is inaccessible, you can use the [build-image-from-source option](deploy/STAGING.md#minio-kay%C4%B1t-deposuna-eri%C5%9Filemiyorsa).
 
 ## Testing and Validation Status
 
@@ -182,7 +181,7 @@ PLAYWRIGHT_BROWSER_CHANNEL=chrome E2E_VIDEO=1 npm run test:e2e
 
 Video browser scenarios require FFmpeg.
 
-The browser command above runs scenarios using controlled API responses. Real backend scenarios require running services and dedicated fixture files. Details are available in the [testing guide](https://backend/TESTING.md?utm_source=chatgpt.com) and [local staging guide](https://deploy/STAGING.md?utm_source=chatgpt.com).
+The browser command above runs scenarios using controlled API responses. Real backend scenarios require running services and dedicated fixture files. Details are available in the [testing guide](backend/TESTING.md) and [local staging guide](deploy/STAGING.md).
 
 Java unit/contract checks and real FFmpeg tests:
 
@@ -214,19 +213,19 @@ The following items still require separate validation:
 
 A pilot with real users has not yet been conducted.
 
-The scope and limitations are documented in the [validation record](https://docs/VALIDATION.md?utm_source=chatgpt.com).
+The scope and limitations are documented in the [validation record](docs/VALIDATION.md).
 
 ## Advanced Setup and Guides
 
-| Document                                                                                                                    | Contents                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [Platform rules](https://docs/PLATFORM.md?utm_source=chatgpt.com)                                                           | Draft/publishing workflows, learning behavior, quizzes/assignments, notifications, and account behavior |
-| [Instructor authoring tools](https://docs/AUTHORING.md?utm_source=chatgpt.com)                                              | Text editor, lesson duplication, templates, and co-instructor permissions                               |
-| [Local staging](https://deploy/STAGING.md?utm_source=chatgpt.com)                                                           | Isolated testing environment without renting a server and building a MinIO image from source            |
-| [VPS deployment](https://deploy/README.md?utm_source=chatgpt.com)                                                           | Domain configuration, HTTPS, SMTP, Docker, monitoring, backups, and updates                             |
-| [Backend](https://backend/README.md?utm_source=chatgpt.com) / [Frontend](https://frontend/README.md?utm_source=chatgpt.com) | Detailed configuration for the separate development projects                                            |
-| [Backend testing](https://backend/TESTING.md?utm_source=chatgpt.com)                                                        | Requirements for Java and real API checks                                                               |
-| [LMS business rules](https://backend/LMS_FEATURES.md?utm_source=chatgpt.com)                                                | Initial administrator, free enrollment, progress tracking, and core APIs                                |
-| [Pilot plan](https://docs/PILOT.md?utm_source=chatgpt.com)                                                                  | Real student/instructor scenarios and metrics to monitor                                                |
-| [Data operations](https://docs/PRIVACY_OPERATIONS.md?utm_source=chatgpt.com)                                                | Data export, retention, account closure, and administrator review                                       |
-| [Validation record](https://docs/VALIDATION.md?utm_source=chatgpt.com)                                                      | Completed checks and deployment steps that have not yet been tested                                     |
+| Document                                                      | Contents                                                                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [Platform rules](docs/PLATFORM.md)                            | Draft/publishing workflows, learning behavior, quizzes/assignments, notifications, and account behavior |
+| [Instructor authoring tools](docs/AUTHORING.md)               | Text editor, lesson duplication, templates, and co-instructor permissions                               |
+| [Local staging](deploy/STAGING.md)                            | Isolated testing environment without renting a server and building a MinIO image from source            |
+| [VPS deployment](deploy/README.md)                            | Domain configuration, HTTPS, SMTP, Docker, monitoring, backups, and updates                             |
+| [Backend](backend/README.md) / [Frontend](frontend/README.md) | Detailed configuration for the separate development projects                                            |
+| [Backend testing](backend/TESTING.md)                         | Requirements for Java and real API checks                                                               |
+| [LMS business rules](backend/LMS_FEATURES.md)                 | Initial administrator, free enrollment, progress tracking, and core APIs                                |
+| [Pilot plan](docs/PILOT.md)                                   | Real student/instructor scenarios and metrics to monitor                                                |
+| [Data operations](docs/PRIVACY_OPERATIONS.md)                 | Data export, retention, account closure, and administrator review                                       |
+| [Validation record](docs/VALIDATION.md)                       | Completed checks and deployment steps that have not yet been tested                                     |

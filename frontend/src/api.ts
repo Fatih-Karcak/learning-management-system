@@ -115,6 +115,7 @@ export const levels = {
   ADVANCED: 'İleri seviye',
   ALL_LEVELS: 'Tüm seviyeler',
 };
+export const roleLabels = { STUDENT: 'Öğrenci', INSTRUCTOR: 'Eğitmen', ADMIN: 'Yönetici' } as const;
 export const lessonTypes = { VIDEO: 'Video', ARTICLE: 'Okuma', QUIZ: 'Test', ASSIGNMENT: 'Ödev' };
 export const statusLabels: Record<string, string> = {
   PARTIALLY_REFUNDED: 'Kısmen iade edildi',

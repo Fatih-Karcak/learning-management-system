@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Bell, CreditCard, ExternalLink, Mail, Search, Shield, UserRound } from 'lucide-react';
-import { api, body, date, money, safeUrl } from '../api';
+import { api, body, date, money, roleLabels, safeUrl } from '../api';
 import { useAuth } from '../auth';
 import { AdminNavigation } from './Admin';
 import type { Notification, Page, Payment, Refund, User } from '../types';
@@ -88,12 +88,7 @@ export function Profile() {
           <p>{user.email}</p>
           <Badge value={user.status} />
           <p>
-            {user.role === 'STUDENT'
-              ? 'Öğrenci'
-              : user.role === 'INSTRUCTOR'
-                ? 'Eğitmen'
-                : 'Yönetici'}{' '}
-            · {date(user.createdAt)}
+            {roleLabels[user.role]} · {date(user.createdAt)}
           </p>
           <div className="notice">
             <Mail size={18} />
@@ -466,13 +461,7 @@ export function AdminUsers() {
                         </strong>
                         <small className="table-sub">{u.email}</small>
                       </td>
-                      <td>
-                        {u.role === 'STUDENT'
-                          ? 'Öğrenci'
-                          : u.role === 'INSTRUCTOR'
-                            ? 'Eğitmen'
-                            : 'Yönetici'}
-                      </td>
+                      <td>{roleLabels[u.role]}</td>
                       <td>
                         <Badge value={u.status} />
                       </td>

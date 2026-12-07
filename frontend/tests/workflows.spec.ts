@@ -873,3 +873,33 @@ test('failed enrollment requests render an error without waiting for a disabled 
   await expect(page.getByRole('alert')).toContainText('Bu kayda erişiminiz yok');
   await expect(page.getByText('Yükleniyor…', { exact: true })).toHaveCount(0);
 });
+
+test('login asks for the two-step code only when needed and pages name the browser tab', async ({
+  page,
+}) => {
+  await mockApi(page);
+  let attempts = 0;
+  await page.route('**/api/v1/auth/login', async (route) => {
+    attempts++;
+    const input = route.request().postDataJSON();
+    if (!input.otp)
+      return route.fulfill({
+        status: 401,
+        json: { success: false, message: 'Doğrulama kodu gerekli, geçersiz veya kullanılmış' },
+      });
+    expect(input.otp).toBe('123456');
+    await route.fulfill({
+      json: envelope({ accessToken: 'test-token', refreshToken: 'refresh', user }),
+    });
+  });
+  await page.goto('/login');
+  await expect(page).toHaveTitle('Giriş yap · İleri Akademi');
+  await expect(page.getByLabel('Doğrulama kodu')).toHaveCount(0);
+  await page.getByLabel('E-posta adresi').fill(user.email);
+  await page.getByLabel('Şifre').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
+  await page.getByLabel('Doğrulama kodu').fill('123456');
+  await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
+  await expect(page).toHaveTitle('Genel bakış · İleri Akademi');
+  expect(attempts).toBe(2);
+});

@@ -5,22 +5,28 @@ import {
   Award,
   Bell,
   BookOpen,
+  CalendarDays,
   ChevronRight,
   Compass,
   CreditCard,
   GraduationCap,
+  Heart,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   PanelTop,
   Search,
   Settings,
   Shield,
+  ShieldCheck,
   Sprout,
   Upload,
   X,
 } from 'lucide-react';
 import { useAuth } from './auth';
+import { roleLabels } from './api';
+import { breadcrumbFor, titleFor } from './routeMeta';
 import { Avatar, Empty, ErrorBox, Loading } from './ui';
 import type { Role } from './types';
 import { AuthPage, VerifyEmail, RecoverPassword } from './pages/Auth';
@@ -62,19 +68,32 @@ const Support = lazy(() => import('./pages/Support'));
 const Operations = lazy(() => import('./pages/Support').then((m) => ({ default: m.Operations })));
 const StudyPlan = lazy(() => import('./pages/Platform').then((m) => ({ default: m.StudyPlan })));
 const Wishlist = lazy(() => import('./pages/Platform').then((m) => ({ default: m.Wishlist })));
-class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null };
+/**
+ * Catches render errors. With a `resetKey` (the current path) the boundary clears itself after
+ * navigation, so one broken page does not lock the whole application until a reload.
+ */
+class Boundary extends Component<
+  { children: ReactNode; resetKey?: string },
+  { error: Error | null; key?: string }
+> {
+  state: { error: Error | null; key?: string } = { error: null, key: this.props.resetKey };
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
+  static getDerivedStateFromProps(
+    props: { resetKey?: string },
+    state: { error: Error | null; key?: string },
+  ) {
+    return props.resetKey !== state.key ? { error: null, key: props.resetKey } : null;
+  }
   render() {
     return this.state.error ? (
-      <main className="fatal">
+      <div className="fatal">
         <ErrorBox error={new Error('Sayfa gösterilemiyor. Lütfen sayfayı yenileyin.')} />
         <button className="button primary" onClick={() => window.location.reload()}>
           Sayfayı yenile
         </button>
-      </main>
+      </div>
     ) : (
       this.props.children
     );
@@ -88,6 +107,7 @@ function Guard({ roles }: { roles?: Role[] }) {
   if (roles && !roles.includes(session.user.role))
     return (
       <Empty
+        heading="h1"
         title="Bu sayfaya erişiminiz yok"
         text="Hesabınızın erişebildiği sayfalara menüden ulaşabilirsiniz."
       >
@@ -105,6 +125,7 @@ function Layout() {
   useEffect(() => {
     setOpen(false);
     window.scrollTo(0, 0);
+    document.title = `${titleFor(location.pathname)} · İleri Akademi`;
   }, [location.pathname]);
   const user = session?.user;
   const teacher =
@@ -114,8 +135,8 @@ function Layout() {
       ? [
           { to: '/', label: 'Genel bakış', icon: LayoutDashboard },
           { to: '/my-learning', label: 'Öğrenim alanım', icon: BookOpen },
-          { to: '/study-plan', label: 'Çalışma planım', icon: LayoutDashboard },
-          { to: '/wishlist', label: 'İstek listem', icon: Compass },
+          { to: '/study-plan', label: 'Çalışma planım', icon: CalendarDays },
+          { to: '/wishlist', label: 'İstek listem', icon: Heart },
         ]
       : []),
     { to: '/catalog', label: 'Kursları keşfet', icon: Compass },
@@ -137,6 +158,17 @@ function Layout() {
           </span>
           ileri<span className="brand-dot">.</span>
         </Link>
+        {user?.role === 'ADMIN' && (
+          <>
+            <div className="sidebar-label">YÖNETİM</div>
+            <nav aria-label="Yönetim menüsü">
+              <NavLink className="nav-link" to="/admin">
+                <ShieldCheck size={20} />
+                Yönetici paneli
+              </NavLink>
+            </nav>
+          </>
+        )}
         <div className="sidebar-label">ÖĞRENME YOLCULUĞUN</div>
         <nav aria-label="Ana menü">
           {links.map(({ to, label, icon: Icon }) => (
@@ -188,15 +220,9 @@ function Layout() {
                 Güvenlik ve tercihler
               </NavLink>
               <NavLink className="nav-link" to="/support">
-                <Bell size={20} />
+                <LifeBuoy size={20} />
                 Destek
               </NavLink>
-              {user.role === 'ADMIN' && (
-                <NavLink className="nav-link" to="/admin">
-                  <Shield size={20} />
-                  Yönetici paneli
-                </NavLink>
-              )}
             </nav>
           </>
         )}
@@ -230,11 +256,7 @@ function Layout() {
             </button>
             <span className="breadcrumb">
               İleri Akademi <ChevronRight size={14} />
-              <b>
-                {location.pathname.startsWith('/instructor')
-                  ? 'Eğitmen stüdyosu'
-                  : 'Öğrenme alanın'}
-              </b>
+              <b>{breadcrumbFor(location.pathname)}</b>
             </span>
           </div>
           <div className="topbar-actions">
@@ -253,13 +275,7 @@ function Layout() {
                     <b>
                       {user.firstName} {user.lastName}
                     </b>
-                    <small>
-                      {user.role === 'STUDENT'
-                        ? 'Öğrenci'
-                        : user.role === 'ADMIN'
-                          ? 'Yönetici'
-                          : 'Eğitmen'}
-                    </small>
+                    <small>{roleLabels[user.role]}</small>
                   </span>
                 </Link>
                 <button className="icon-button" onClick={signOut} aria-label="Çıkış yap">
@@ -284,9 +300,11 @@ function Layout() {
               E-posta adresinizi doğrulamak için gelen kutunuzdaki bağlantıyı kullanın.
             </div>
           )}
-          <Suspense fallback={<Loading />}>
-            <Outlet />
-          </Suspense>
+          <Boundary resetKey={location.pathname}>
+            <Suspense fallback={<Loading />}>
+              <Outlet />
+            </Suspense>
+          </Boundary>
         </main>
         <footer className="main-footer">
           <span>Her gün bir adım ileri.</span>
@@ -349,6 +367,7 @@ export default function App() {
             path="*"
             element={
               <Empty
+                heading="h1"
                 title="Bu sayfa bulunamadı"
                 text="Bağlantı değişmiş olabilir. Öğrenme yolculuğuna ana sayfadan devam edebilirsin."
               >

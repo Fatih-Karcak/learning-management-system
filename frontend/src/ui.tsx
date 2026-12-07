@@ -40,17 +40,20 @@ export function Empty({
   title,
   text,
   children,
+  heading: Heading = 'h3',
 }: {
   title: string;
   text: string;
   children?: ReactNode;
+  /** Use `h1` when the empty state is the whole page (404, access denied). */
+  heading?: 'h1' | 'h2' | 'h3';
 }) {
   return (
     <div className="empty">
       <span className="empty-icon">
         <BookOpen size={29} />
       </span>
-      <h3>{title}</h3>
+      <Heading className="empty-title">{title}</Heading>
       <p>{text}</p>
       {children}
     </div>
