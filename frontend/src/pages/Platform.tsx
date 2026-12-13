@@ -5,6 +5,7 @@ import { api, body, date, safeUrl, fetchResource } from '../api';
 import type { Course, Material } from '../types';
 import { useAuth } from '../auth';
 import { Empty, ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
+import { WeeklyProgress } from '../WeeklyProgress';
 export function CourseAnalytics({ courseId, course }: { courseId: string; course: Course }) {
   const q = useQuery({
     queryKey: ['course-analytics', courseId],
@@ -181,10 +182,6 @@ export function StudyPlan() {
     queryKey: ['study-plan'],
     queryFn: () => api<StudyData>('/enrollments/learning/dashboard'),
   });
-  const prefs = useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => api<{ weeklyTargetMinutes: number }>('/users/me/preferences'),
-  });
   const action = useMutation({
     mutationFn: ({
       path,
@@ -232,19 +229,8 @@ export function StudyPlan() {
         <Loading />
       ) : (
         <>
+          <WeeklyProgress />
           <section className="panel">
-            <h2>Bu haftaki video çalışman</h2>
-            <p>
-              {Math.round(q.data?.weekMinutes || 0)} / {prefs.data?.weeklyTargetMinutes ?? 60}{' '}
-              dakika
-            </p>
-            <progress
-              max={prefs.data?.weeklyTargetMinutes ?? 60}
-              value={q.data?.weekMinutes || 0}
-            />
-            <p className="muted">
-              Süre, videolardaki doğrulanmış benzersiz izleme kapsamından hesaplanır.
-            </p>
             <details>
               <summary>Son 28 gün</summary>
               <table>
@@ -264,7 +250,6 @@ export function StudyPlan() {
                 </tbody>
               </table>
             </details>
-            <Link to="/security">Haftalık hedefini değiştir</Link>
           </section>
           <section className="panel">
             <h2>Çalışma takvimim</h2>

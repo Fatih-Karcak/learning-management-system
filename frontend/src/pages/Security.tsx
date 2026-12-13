@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, body, date } from '../api';
 import { useAuth } from '../auth';
 import { ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
+import { t } from '../i18n';
 interface Preferences {
   learningEmails: boolean;
   announcements: boolean;
@@ -161,8 +162,7 @@ export default function Security() {
               change.mutate(
                 { path: '/users/me/mfa', method: 'DELETE', data: { code: f.get('code') } },
                 {
-                  onSuccess: () =>
-                    signOut('İki adımlı doğrulama kapatıldı. Güvenliğin için yeniden giriş yap.'),
+                  onSuccess: () => signOut(t('auth.notice.mfaDisabled')),
                 },
               );
             }}
@@ -241,7 +241,7 @@ export default function Security() {
             change.mutate(
               { path: '/users/me/sessions', method: 'DELETE' },
               {
-                onSuccess: () => signOut('Tüm oturumların kapatıldı. Yeniden giriş yapabilirsin.'),
+                onSuccess: () => signOut(t('auth.notice.sessionsEnded')),
               },
             )
           }
@@ -287,10 +287,7 @@ export default function Security() {
               change.mutate(
                 { path: '/users/me/erasure', data: { password: f.get('password') } },
                 {
-                  onSuccess: () =>
-                    signOut(
-                      'Hesap kapatma talebin alındı. Hesabın yönetici incelemesine iletildi.',
-                    ),
+                  onSuccess: () => signOut(t('auth.notice.erasureRequested')),
                 },
               );
           }}

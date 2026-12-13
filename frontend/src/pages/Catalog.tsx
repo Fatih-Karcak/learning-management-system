@@ -4,7 +4,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
-  Award,
+  Flame,
   BookOpen,
   CheckCheck,
   Compass,
@@ -17,6 +17,8 @@ import { useAuth } from '../auth';
 import { api, levels } from '../api';
 import type { Category, Course, Enrollment, Page } from '../types';
 import { CourseCard, Empty, ErrorBox, Loading, PageTitle, Pagination } from '../ui';
+import { intlLocale, t } from '../i18n';
+import { WeeklyProgress, useAchievementSummary } from '../WeeklyProgress';
 
 export function InstructorCourses() {
   const { instructorId } = useParams();
@@ -69,6 +71,7 @@ function LearningDashboard() {
     queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
     enabled: !!session,
   });
+  const achievements = useAchievementSummary(!!session);
   const items = enrollments.data?.content || [];
   const active = items.find((e) => e.status === 'ACTIVE');
   return (
@@ -79,7 +82,7 @@ function LearningDashboard() {
         description="Merak ettiğin konuları keşfet, kendine yeni bir şey kat."
       >
         <span className="date-chip">
-          {new Intl.DateTimeFormat('tr-TR', {
+          {new Intl.DateTimeFormat(intlLocale(), {
             day: 'numeric',
             month: 'long',
             year: 'numeric',
@@ -146,11 +149,10 @@ function LearningDashboard() {
               icon: TrendingUp,
             },
             {
-              label: 'Sertifikaya hazır kurs',
-              value: enrollments.data
-                ? items.filter((x) => x.status === 'COMPLETED').length
-                : undefined,
-              icon: Award,
+              // Replaces a card that repeated the completed-course count.
+              label: t('progress.statStreak'),
+              value: achievements.data?.currentStreak,
+              icon: Flame,
             },
           ].map(({ label, value, icon: Icon }) => (
             <div className="stat-card" key={label}>
@@ -168,6 +170,7 @@ function LearningDashboard() {
       {enrollments.error && (
         <ErrorBox error={enrollments.error} retry={() => void enrollments.refetch()} />
       )}
+      {session && <WeeklyProgress />}
       {active && (
         <section className="continue-banner">
           <div className="continue-icon">

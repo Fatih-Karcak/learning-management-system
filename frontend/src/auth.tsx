@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useQueryClient } from '@tanstack/react-query';
 import { api, apiUrl, setAccessToken, setTokenRefresher } from './api';
 import type { Auth, User } from './types';
+import { t } from './i18n';
 
 const key = 'ileri.session';
 function read(): Auth | null {
@@ -68,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               body: JSON.stringify({ refreshToken: session.refreshToken }),
             });
             if (!response.ok) {
-              if (response.status >= 500) throw new Error('Oturum servisine ulaşılamıyor.');
+              if (response.status >= 500) throw new Error(t('api.unreachable'));
               return false;
             }
             const result = await response.json();
@@ -93,8 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const clear = () => {
       sessionEpoch.current++;
       // Only explain an expiry to someone who was signed in; anonymous 401s stay silent.
-      if (sessionStorage.getItem(key))
-        setNotice('Oturumun sona erdi. Devam etmek için yeniden giriş yap.');
+      if (sessionStorage.getItem(key)) setNotice(t('auth.notice.sessionExpired'));
       setAccessToken(null);
       setSession(null);
       sessionStorage.removeItem(key);

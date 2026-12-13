@@ -20,6 +20,7 @@ import {
   Submit,
   Success,
 } from '../ui';
+import { t } from '../i18n';
 
 export function Profile() {
   const { session, updateUser, signOut } = useAuth();
@@ -48,7 +49,7 @@ export function Profile() {
       const result = await api<User>('/users/me', { method: 'PUT', body: body(data) });
       if (data.newPassword) {
         // The server ends every session after a password change, this one included.
-        signOut('Şifren değiştirildi. Yeni şifrenle tekrar giriş yap.');
+        signOut(t('auth.notice.passwordChanged'));
         return;
       }
       updateUser(result);
@@ -70,7 +71,7 @@ export function Profile() {
     setError(null);
     try {
       await api('/users/me', { method: 'DELETE' });
-      signOut('Hesabın devre dışı bırakıldı.');
+      signOut(t('auth.notice.deactivated'));
     } catch (e) {
       setError(e);
     } finally {

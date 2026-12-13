@@ -7,6 +7,8 @@ import { ArrowLeft, LockKeyhole } from 'lucide-react';
 import { api, body, money } from '../api';
 import type { Course, Payment, PaymentIntent } from '../types';
 import { Cover, ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
+import { getLocale } from '../i18n';
+import { resolvedTheme, useThemeChoice } from '../preferences';
 
 function PaymentForm({ courseId, paymentId }: { courseId: string; paymentId: string }) {
   const stripe = useStripe();
@@ -87,6 +89,7 @@ function PaymentStatus({ paymentId }: { paymentId: string }) {
 }
 export default function Checkout() {
   const { courseId } = useParams();
+  const themeChoice = useThemeChoice();
   const [params] = useSearchParams();
   const paymentId = params.get('payment');
   const [intent, setIntent] = useState<PaymentIntent>();
@@ -149,11 +152,17 @@ export default function Checkout() {
               stripe={stripe}
               options={{
                 clientSecret: intent.clientSecret,
-                locale: 'tr',
-                appearance: {
-                  theme: 'stripe',
-                  variables: { colorPrimary: '#173e35', borderRadius: '10px' },
-                },
+                locale: getLocale(),
+                appearance:
+                  resolvedTheme(themeChoice) === 'dark'
+                    ? {
+                        theme: 'night',
+                        variables: { colorPrimary: '#bde8dc', borderRadius: '10px' },
+                      }
+                    : {
+                        theme: 'stripe',
+                        variables: { colorPrimary: '#173e35', borderRadius: '10px' },
+                      },
               }}
             >
               <PaymentForm courseId={courseId!} paymentId={intent.paymentId} />

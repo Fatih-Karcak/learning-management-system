@@ -38,6 +38,21 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(ex.getMessage()));
     }
 
+    /** Messages written for users; default templates may be in the server's language. */
+    private static String userMessage(MethodArgumentNotValidException ex) {
+        var messages = new java.util.TreeSet<String>();
+        ex.getBindingResult().getAllErrors().forEach(error -> {
+            try {
+                var violation = error.unwrap(jakarta.validation.ConstraintViolation.class);
+                if (!violation.getMessageTemplate().startsWith("{") && error.getDefaultMessage() != null)
+                    messages.add(error.getDefaultMessage());
+            } catch (IllegalArgumentException ignored) {
+                // Not a bean validation error: keep the generic message.
+            }
+        });
+        return messages.isEmpty() ? "Validasyon hatası" : String.join(" ", messages);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleValidation(
             MethodArgumentNotValidException ex) {
@@ -50,9 +65,7 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.<Map<String, String>>builder()
                         .success(false)
                         // Show the field messages themselves; the client displays this text.
-                        .message(errors.isEmpty()
-                                ? "Validasyon hatası"
-                                : String.join(" ", new java.util.TreeSet<>(errors.values())))
+                        .message(userMessage(ex))
                         .data(errors).build());
     }
 

@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Hls from 'hls.js/light';
 import { useQuery } from '@tanstack/react-query';
 import { api, apiUrl, getAccessToken, safeUrl, fetchResource, refreshAuthentication } from './api';
 import type { Media, Material } from './types';
 import { ErrorBox, Loading } from './ui';
+import { t } from './i18n';
+import { Keyboard } from 'lucide-react';
+import {
+  nextRate,
+  playbackRates,
+  saveRate,
+  savedRate,
+  seekTarget,
+  shortcutAction,
+  type PlayerAction,
+} from './playerShortcuts';
 
 export default function VideoPlayer({
   src,
@@ -23,6 +34,10 @@ export default function VideoPlayer({
   seekTo?: { seconds: number; nonce: number };
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const [rate, setRate] = useState(savedRate);
+  const speedId = useId();
+  const [feedback, setFeedback] = useState<{ text: string; nonce: number } | null>(null);
   const [tracks, setTracks] = useState<{ src: string; label: string; language: string }[]>([]);
   const [captionError, setCaptionError] = useState(false);
   const captionKey = JSON.stringify(captions);
@@ -103,7 +118,7 @@ export default function VideoPlayer({
     if (!ready) return;
     const url = src.startsWith('/api/') ? apiUrl(src) : safeUrl(src);
     if (!url) {
-      setError(new Error('Geçerli bir video adresi bulunamadı.'));
+      setError(new Error(t('player.invalidUrl')));
       return;
     }
     const absolute = new URL(url, window.location.origin);
@@ -126,11 +141,7 @@ export default function VideoPlayer({
         window.MediaSource &&
         !MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')
       ) {
-        setError(
-          new Error(
-            'Bu tarayıcı H.264 video biçimini desteklemiyor. Güncel Chrome veya Edge ile deneyin.',
-          ),
-        );
+        setError(new Error(t('player.noH264')));
         video.removeEventListener('loadedmetadata', restore);
         return;
       }
@@ -158,10 +169,10 @@ export default function VideoPlayer({
                   hls?.startLoad();
                 } else {
                   window.dispatchEvent(new Event('lms:unauthorized'));
-                  setError(new Error('Video oturumunuz sona erdi.'));
+                  setError(new Error(t('player.sessionEnded')));
                 }
               })
-              .catch(() => setError(new Error('Oturum yenilenemedi. Bağlantınızı kontrol edin.')))
+              .catch(() => setError(new Error(t('player.refreshFailed'))))
               .finally(() => {
                 refreshing = false;
               });
@@ -171,21 +182,16 @@ export default function VideoPlayer({
             setError(
               new Error(
                 data.response?.code === 403
-                  ? 'Bu videoyu izlemek için ilgili kursa kayıtlı olmalısınız.'
+                  ? t('player.mustEnroll')
                   : data.response?.code === 401
-                    ? 'Video oturumunuz sona erdi. Yeniden giriş yapın.'
-                    : 'Video yüklenemedi. Tekrar deneyin; sorun sürerse eğitmene bildirin.',
+                    ? t('player.signInAgain')
+                    : t('player.loadFailed'),
               ),
             );
         });
       } else if (!protectedMedia && video.canPlayType('application/vnd.apple.mpegurl'))
         video.src = url;
-      else
-        setError(
-          new Error(
-            'Bu tarayıcı korumalı video akışını desteklemiyor. Güncel Chrome, Firefox veya Edge kullanın.',
-          ),
-        );
+      else setError(new Error(t('player.noHls')));
     } else video.src = url;
     return () => {
       hls?.destroy();
@@ -198,16 +204,98 @@ export default function VideoPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, ready, attempt]);
   const failure =
-    mediaId && media.data?.status === 'FAILED'
-      ? new Error('Video işlenemedi. Eğitmenin videoyu yeniden yüklemesi gerekiyor.')
-      : null;
+    mediaId && media.data?.status === 'FAILED' ? new Error(t('player.processingFailed')) : null;
   const visibleError = (mediaId ? media.error : null) || failure || error;
+  const playable = !waiting && !visibleError;
+
+  // A reload of the media element resets playbackRate to defaultPlaybackRate, so set both.
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.defaultPlaybackRate = rate;
+    video.playbackRate = rate;
+  }, [rate, src, ready, attempt]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 900);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  function changeRate(next: number) {
+    setRate(next);
+    saveRate(next);
+    setFeedback({ text: t('player.speedValue', { rate: next }), nonce: Date.now() });
+  }
+
+  function run(action: PlayerAction, video: HTMLVideoElement) {
+    const say = (text: string) => setFeedback({ text, nonce: Date.now() });
+    switch (action.type) {
+      case 'toggle':
+        if (video.paused) {
+          if (video.ended) video.currentTime = 0;
+          void video.play().catch(() => {});
+        } else video.pause();
+        break;
+      case 'seek':
+        video.currentTime = seekTarget(video.currentTime, action.seconds, video.duration);
+        say(action.seconds < 0 ? t('player.feedbackBack') : t('player.feedbackForward'));
+        break;
+      case 'mute':
+        video.muted = !video.muted;
+        say(video.muted ? t('player.feedbackMuted') : t('player.feedbackUnmuted'));
+        break;
+      case 'fullscreen':
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        else void wrapper.current?.requestFullscreen?.().catch(() => {});
+        break;
+      case 'captions': {
+        const track = video.textTracks[0];
+        if (!track) break;
+        track.mode = track.mode === 'showing' ? 'hidden' : 'showing';
+        say(
+          track.mode === 'showing'
+            ? t('player.feedbackCaptionsOn')
+            : t('player.feedbackCaptionsOff'),
+        );
+        break;
+      }
+      case 'rate':
+        changeRate(nextRate(video.playbackRate, action.direction));
+        break;
+    }
+  }
+
+  useEffect(() => {
+    if (!playable) return;
+    const onKey = (event: KeyboardEvent) => {
+      const video = ref.current;
+      if (!video || event.defaultPrevented) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const action = shortcutAction({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        targetTag: target?.tagName,
+        targetEditable: target?.isContentEditable,
+        insidePlayer: !!target && !!wrapper.current?.contains(target),
+      });
+      if (!action) return;
+      event.preventDefault();
+      run(action, video);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // run/changeRate only read refs and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playable]);
   return (
-    <div className="video-player">
+    <div className="video-player" ref={wrapper}>
       {waiting &&
         (media.data?.status === 'PROCESSING' ? (
           <p role="status" className="notice">
-            Video hazırlanıyor. İşleme tamamlandığında burada izleyebilirsiniz.
+            {t('player.processing')}
           </p>
         ) : (
           <Loading />
@@ -224,51 +312,113 @@ export default function VideoPlayer({
       )}
       {captionError && (
         <p role="status" className="notice warning">
-          Altyazı yüklenemedi. Ders kaynaklarını kontrol edin.
+          {t('player.captionFailed')}
         </p>
       )}
-      <video
-        ref={ref}
-        hidden={waiting || !!visibleError}
-        controls
-        playsInline
-        preload="metadata"
-        onPlay={(e) => report(e.currentTarget, true)}
-        onPause={(e) => {
-          report(e.currentTarget, false);
-          save.current?.(Math.floor(e.currentTarget.currentTime));
-        }}
-        onEnded={(e) => {
-          report(e.currentTarget, false);
-          save.current?.(Math.floor(e.currentTarget.currentTime));
-        }}
-        onSeeking={(e) => report(e.currentTarget, false)}
-        onSeeked={(e) => report(e.currentTarget, !e.currentTarget.paused)}
-        onTimeUpdate={(e) => {
-          const video = e.currentTarget;
-          const current = Math.floor(video.currentTime);
-          if (current !== lastPosition.current) {
-            lastPosition.current = current;
-            position.current?.(current);
-          }
-          if (!video.paused && !video.seeking && performance.now() - lastReport.current >= 5000)
-            report(video, true);
-        }}
-        onError={() =>
-          setError(new Error('Video oynatılamadı. Dosya adresini ve erişim iznini kontrol edin.'))
-        }
-      >
-        {tracks.map((t, i) => (
-          <track
-            key={t.src}
-            kind="captions"
-            label={t.label}
-            srcLang={t.language}
-            src={t.src}
-            default={i === 0}
-          />
-        ))}
-      </video>
+      <div className="video-stage" hidden={waiting || !!visibleError}>
+        <video
+          ref={ref}
+          controls
+          playsInline
+          preload="metadata"
+          onPlay={(e) => report(e.currentTarget, true)}
+          onPause={(e) => {
+            report(e.currentTarget, false);
+            save.current?.(Math.floor(e.currentTarget.currentTime));
+          }}
+          onEnded={(e) => {
+            report(e.currentTarget, false);
+            save.current?.(Math.floor(e.currentTarget.currentTime));
+          }}
+          onSeeking={(e) => report(e.currentTarget, false)}
+          onSeeked={(e) => report(e.currentTarget, !e.currentTarget.paused)}
+          onTimeUpdate={(e) => {
+            const video = e.currentTarget;
+            const current = Math.floor(video.currentTime);
+            if (current !== lastPosition.current) {
+              lastPosition.current = current;
+              position.current?.(current);
+            }
+            if (!video.paused && !video.seeking && performance.now() - lastReport.current >= 5000)
+              report(video, true);
+          }}
+          onError={() => setError(new Error(t('player.playFailed')))}
+        >
+          {tracks.map((t, i) => (
+            <track
+              key={t.src}
+              kind="captions"
+              label={t.label}
+              srcLang={t.language}
+              src={t.src}
+              default={i === 0}
+            />
+          ))}
+        </video>
+        {feedback && (
+          <span className="player-feedback" key={feedback.nonce} aria-hidden="true">
+            {feedback.text}
+          </span>
+        )}
+      </div>
+      {playable && (
+        <div className="player-toolbar">
+          <span className="player-speed">
+            <label htmlFor={speedId}>{t('player.speed')}</label>
+            <select
+              id={speedId}
+              value={rate}
+              onChange={(e) => changeRate(Number(e.target.value))}
+              title={t('player.speedNote')}
+            >
+              {playbackRates.map((value) => (
+                <option key={value} value={value}>
+                  {t('player.speedValue', { rate: value })}
+                </option>
+              ))}
+            </select>
+          </span>
+          <details className="player-shortcuts">
+            <summary>
+              <Keyboard size={16} aria-hidden="true" /> {t('player.shortcuts')}
+            </summary>
+            <dl>
+              <dt>
+                <kbd>Space</kbd> / <kbd>K</kbd>
+              </dt>
+              <dd>{t('player.keyToggle')}</dd>
+              <dt>
+                <kbd>←</kbd> / <kbd>J</kbd>
+              </dt>
+              <dd>{t('player.keyBack')}</dd>
+              <dt>
+                <kbd>→</kbd> / <kbd>L</kbd>
+              </dt>
+              <dd>{t('player.keyForward')}</dd>
+              <dt>
+                <kbd>M</kbd>
+              </dt>
+              <dd>{t('player.keyMute')}</dd>
+              <dt>
+                <kbd>F</kbd>
+              </dt>
+              <dd>{t('player.keyFullscreen')}</dd>
+              <dt>
+                <kbd>C</kbd>
+              </dt>
+              <dd>{t('player.keyCaptions')}</dd>
+              <dt>
+                <kbd>&lt;</kbd> / <kbd>&gt;</kbd>
+              </dt>
+              <dd>{t('player.keySpeed')}</dd>
+            </dl>
+            <p className="muted">{t('player.speedNote')}</p>
+          </details>
+        </div>
+      )}
+      <p className="sr-only" role="status" aria-live="polite">
+        {feedback?.text}
+      </p>
     </div>
   );
 }

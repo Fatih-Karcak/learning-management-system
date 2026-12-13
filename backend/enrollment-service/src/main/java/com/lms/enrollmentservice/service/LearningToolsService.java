@@ -46,12 +46,12 @@ public class LearningToolsService {
         return Map.of(
             "daily",
             jdbc.queryForList(
-                "select day,watched_millis/60000.0 as minutes from study_daily where student_id=? and day>=current_date-27 order by day",
+                "select day,watched_millis/60000.0 as minutes from study_daily where student_id=? and day>=lms_today()-27 order by day",
                 user
             ),
             "weekMinutes",
             jdbc.queryForObject(
-                "select coalesce(sum(watched_millis),0)/60000.0 from study_daily where student_id=? and day>=date_trunc('week',now())::date",
+                "select coalesce(sum(watched_millis),0)/60000.0 from study_daily where student_id=? and day>=date_trunc('week',lms_today())::date",
                 Double.class,
                 user
             ),

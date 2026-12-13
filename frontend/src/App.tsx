@@ -21,13 +21,16 @@ import {
   Shield,
   ShieldCheck,
   Sprout,
+  Trophy,
   Upload,
   X,
 } from 'lucide-react';
 import { useAuth } from './auth';
 import { roleLabels } from './api';
+import { t } from './i18n';
 import { breadcrumbFor, titleFor } from './routeMeta';
 import { Avatar, Empty, ErrorBox, Loading } from './ui';
+import { DisplaySettings } from './preferences';
 import type { Role } from './types';
 import { AuthPage, VerifyEmail, RecoverPassword } from './pages/Auth';
 import { Catalog, Dashboard, InstructorCourses } from './pages/Catalog';
@@ -67,6 +70,7 @@ const Security = lazy(() => import('./pages/Security'));
 const Support = lazy(() => import('./pages/Support'));
 const Operations = lazy(() => import('./pages/Support').then((m) => ({ default: m.Operations })));
 const StudyPlan = lazy(() => import('./pages/Platform').then((m) => ({ default: m.StudyPlan })));
+const Achievements = lazy(() => import('./pages/Achievements'));
 const Wishlist = lazy(() => import('./pages/Platform').then((m) => ({ default: m.Wishlist })));
 /**
  * Catches render errors. With a `resetKey` (the current path) the boundary clears itself after
@@ -89,9 +93,9 @@ class Boundary extends Component<
   render() {
     return this.state.error ? (
       <div className="fatal">
-        <ErrorBox error={new Error('Sayfa gösterilemiyor. Lütfen sayfayı yenileyin.')} />
+        <ErrorBox error={new Error(t('common.pageBroken'))} />
         <button className="button primary" onClick={() => window.location.reload()}>
-          Sayfayı yenile
+          {t('common.reload')}
         </button>
       </div>
     ) : (
@@ -106,13 +110,9 @@ function Guard({ roles }: { roles?: Role[] }) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   if (roles && !roles.includes(session.user.role))
     return (
-      <Empty
-        heading="h1"
-        title="Bu sayfaya erişiminiz yok"
-        text="Hesabınızın erişebildiği sayfalara menüden ulaşabilirsiniz."
-      >
+      <Empty heading="h1" title={t('common.noAccessTitle')} text={t('common.noAccessText')}>
         <Link className="button primary" to="/">
-          Ana sayfaya dön
+          {t('common.backHome')}
         </Link>
       </Empty>
     );
@@ -125,7 +125,7 @@ function Layout() {
   useEffect(() => {
     setOpen(false);
     window.scrollTo(0, 0);
-    document.title = `${titleFor(location.pathname)} · İleri Akademi`;
+    document.title = `${titleFor(location.pathname)} · ${t('shell.brandName')}`;
   }, [location.pathname]);
   const user = session?.user;
   const teacher =
@@ -133,21 +133,22 @@ function Layout() {
   const links = [
     ...(user
       ? [
-          { to: '/', label: 'Genel bakış', icon: LayoutDashboard },
-          { to: '/my-learning', label: 'Öğrenim alanım', icon: BookOpen },
-          { to: '/study-plan', label: 'Çalışma planım', icon: CalendarDays },
-          { to: '/wishlist', label: 'İstek listem', icon: Heart },
+          { to: '/', label: t('route.overview'), icon: LayoutDashboard },
+          { to: '/my-learning', label: t('route.myLearning'), icon: BookOpen },
+          { to: '/study-plan', label: t('route.studyPlan'), icon: CalendarDays },
+          { to: '/achievements', label: t('route.achievements'), icon: Trophy },
+          { to: '/wishlist', label: t('route.wishlist'), icon: Heart },
         ]
       : []),
-    { to: '/catalog', label: 'Kursları keşfet', icon: Compass },
-    { to: '/certificates', label: 'Sertifikalar', icon: Award },
+    { to: '/catalog', label: t('route.catalog'), icon: Compass },
+    { to: '/certificates', label: t('route.certificates'), icon: Award },
   ];
   return (
     <div className="app-shell">
       {open && (
         <button
           className="sidebar-overlay"
-          aria-label="Menüyü kapat"
+          aria-label={t('shell.closeMenu')}
           onClick={() => setOpen(false)}
         />
       )}
@@ -160,17 +161,17 @@ function Layout() {
         </Link>
         {user?.role === 'ADMIN' && (
           <>
-            <div className="sidebar-label">YÖNETİM</div>
-            <nav aria-label="Yönetim menüsü">
+            <div className="sidebar-label">{t('shell.adminSection')}</div>
+            <nav aria-label={t('shell.adminMenu')}>
               <NavLink className="nav-link" to="/admin">
                 <ShieldCheck size={20} />
-                Yönetici paneli
+                {t('route.admin')}
               </NavLink>
             </nav>
           </>
         )}
-        <div className="sidebar-label">ÖĞRENME YOLCULUĞUN</div>
-        <nav aria-label="Ana menü">
+        <div className="sidebar-label">{t('shell.learningSection')}</div>
+        <nav aria-label={t('shell.mainMenu')}>
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
               end={to === '/'}
@@ -180,48 +181,48 @@ function Layout() {
             >
               <Icon size={20} />
               <span>{label}</span>
-              {to === '/catalog' && <span className="nav-new">KEŞFET</span>}
+              {to === '/catalog' && <span className="nav-new">{t('shell.discoverTag')}</span>}
             </NavLink>
           ))}
         </nav>
         {teacher && (
           <>
-            <div className="sidebar-label">EĞİTMEN STÜDYOSU</div>
-            <nav aria-label="Eğitmen menüsü">
+            <div className="sidebar-label">{t('shell.studioSection')}</div>
+            <nav aria-label={t('shell.studioMenu')}>
               <NavLink className="nav-link" to="/instructor">
                 <PanelTop size={20} />
-                Kurslarım
+                {t('route.myCourses')}
               </NavLink>
               <NavLink className="nav-link" to="/media">
                 <Upload size={20} />
-                Medya kitaplığı
+                {t('route.media')}
               </NavLink>
             </nav>
           </>
         )}
         {user && (
           <>
-            <div className="sidebar-label">HESABIM</div>
-            <nav aria-label="Hesap menüsü">
+            <div className="sidebar-label">{t('shell.accountSection')}</div>
+            <nav aria-label={t('shell.accountMenu')}>
               <NavLink className="nav-link" to="/payments">
                 <CreditCard size={20} />
-                Ödemeler
+                {t('route.payments')}
               </NavLink>
               <NavLink className="nav-link" to="/notifications">
                 <Bell size={20} />
-                Bildirimler
+                {t('route.notifications')}
               </NavLink>
               <NavLink className="nav-link" to="/profile">
                 <Settings size={20} />
-                Hesap ayarları
+                {t('route.profile')}
               </NavLink>
               <NavLink className="nav-link" to="/security">
                 <Shield size={20} />
-                Güvenlik ve tercihler
+                {t('route.security')}
               </NavLink>
               <NavLink className="nav-link" to="/support">
                 <LifeBuoy size={20} />
-                Destek
+                {t('route.support')}
               </NavLink>
             </nav>
           </>
@@ -229,18 +230,15 @@ function Layout() {
         <div className="sidebar-bottom">
           <div className="sidebar-note">
             <Sprout size={26} />
-            <strong>
-              Küçük adımlar.
-              <br />
-              Büyük değişimler.
-            </strong>
-            <p>Bugün kendine yeni bir şey kat.</p>
+            <strong className="pre-line">{t('shell.noteTitle')}</strong>
+            <p>{t('shell.noteText')}</p>
             <Link to="/catalog">
-              Öğrenmeye başla <ArrowUpRight size={16} />
+              {t('shell.noteLink')} <ArrowUpRight size={16} />
             </Link>
           </div>
+          <DisplaySettings />
           <div className="sidebar-footer">
-            İleri Akademi <span>© {new Date().getFullYear()}</span>
+            {t('shell.brandName')} <span>© {new Date().getFullYear()}</span>
           </div>
         </div>
       </aside>
@@ -250,22 +248,26 @@ function Layout() {
             <button
               className="icon-button mobile-menu"
               onClick={() => setOpen(!open)}
-              aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'}
+              aria-label={open ? t('shell.closeMenu') : t('shell.openMenu')}
             >
               {open ? <X /> : <Menu />}
             </button>
             <span className="breadcrumb">
-              İleri Akademi <ChevronRight size={14} />
+              {t('shell.brandName')} <ChevronRight size={14} />
               <b>{breadcrumbFor(location.pathname)}</b>
             </span>
           </div>
           <div className="topbar-actions">
-            <Link className="icon-button" to="/catalog" aria-label="Kurs ara">
+            <Link className="icon-button" to="/catalog" aria-label={t('shell.searchCourses')}>
               <Search size={20} />
             </Link>
             {user ? (
               <>
-                <Link className="icon-button" to="/notifications" aria-label="Bildirimler">
+                <Link
+                  className="icon-button"
+                  to="/notifications"
+                  aria-label={t('shell.notifications')}
+                >
                   <Bell size={20} />
                 </Link>
                 <span className="topbar-divider" />
@@ -278,17 +280,21 @@ function Layout() {
                     <small>{roleLabels[user.role]}</small>
                   </span>
                 </Link>
-                <button className="icon-button" onClick={() => signOut()} aria-label="Çıkış yap">
+                <button
+                  className="icon-button"
+                  onClick={() => signOut()}
+                  aria-label={t('shell.signOut')}
+                >
                   <LogOut size={18} />
                 </button>
               </>
             ) : (
               <>
                 <Link className="text-button" to="/login">
-                  Giriş yap
+                  {t('shell.signIn')}
                 </Link>
                 <Link className="button primary small" to="/register">
-                  Ücretsiz katıl <ArrowUpRight size={15} />
+                  {t('shell.joinFree')} <ArrowUpRight size={15} />
                 </Link>
               </>
             )}
@@ -296,9 +302,7 @@ function Layout() {
         </header>
         <main id="main" className="page-content">
           {user && !user.emailVerified && (
-            <div className="notice warning">
-              E-posta adresinizi doğrulamak için gelen kutunuzdaki bağlantıyı kullanın.
-            </div>
+            <div className="notice warning">{t('shell.verifyEmailNotice')}</div>
           )}
           <Boundary resetKey={location.pathname}>
             <Suspense fallback={<Loading />}>
@@ -307,9 +311,9 @@ function Layout() {
           </Boundary>
         </main>
         <footer className="main-footer">
-          <span>Her gün bir adım ileri.</span>
+          <span>{t('shell.footerMotto')}</span>
           <Link to="/certificates">
-            Sertifika doğrula <ArrowUpRight size={14} />
+            {t('shell.verifyCertificate')} <ArrowUpRight size={14} />
           </Link>
         </footer>
       </div>
@@ -320,7 +324,7 @@ export default function App() {
   return (
     <Boundary>
       <a className="skip-link" href="#main">
-        İçeriğe geç
+        {t('common.skipToContent')}
       </a>
       <Routes>
         <Route element={<Layout />}>
@@ -345,6 +349,7 @@ export default function App() {
             <Route path="security" element={<Security />} />
             <Route path="support" element={<Support />} />
             <Route path="study-plan" element={<StudyPlan />} />
+            <Route path="achievements" element={<Achievements />} />
             <Route path="wishlist" element={<Wishlist />} />
           </Route>
           <Route element={<Guard roles={['INSTRUCTOR', 'ADMIN']} />}>
@@ -366,13 +371,9 @@ export default function App() {
           <Route
             path="*"
             element={
-              <Empty
-                heading="h1"
-                title="Bu sayfa bulunamadı"
-                text="Bağlantı değişmiş olabilir. Öğrenme yolculuğuna ana sayfadan devam edebilirsin."
-              >
+              <Empty heading="h1" title={t('common.notFoundTitle')} text={t('common.notFoundText')}>
                 <Link className="button primary" to="/">
-                  Ana sayfaya dön
+                  {t('common.backHome')}
                 </Link>
               </Empty>
             }

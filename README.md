@@ -14,6 +14,8 @@ The free course workflow does not require payment. The existing Stripe payment/r
 | Instructor    | Text formatting buttons and Markdown preview, lesson duplication, predefined and personal course templates, and invitation-based collaborative editing with co-instructors. Course owners can also track student progress, quiz results, assignments, and course reports. |
 | Administrator | Course approval or requesting revisions with explanations, user/role/status and category management, granting/revoking course enrollment with justification, handling support requests and content reports, reviewing activity history, and monitoring failed jobs.       |
 | Account       | Email verification, password reset, viewing/terminating sessions, optional TOTP authentication, notification preferences, personal data export, and account closure requests.                                                                                             |
+| Motivation    | Weekly study card ("45 min this week, 75% of your goal") with an editable goal and a daily chart, day streaks, ten badges, and an opt-in weekly leaderboard that shows only a chosen nickname and verified minutes.                                                       |
+| Interface     | Video speed menu (0.75x–2x) and keyboard shortcuts (space/K, ←/→ 10 s, M, F, C, Shift+< >), light/dark/system theme, and Turkish/English (beta) interface language.                                                                                                       |
 
 An account closure request deactivates the account and forwards it for administrator review. Physical data deletion/anonymization is handled according to the [data retention procedure](docs/PRIVACY_OPERATIONS.md).
 
@@ -195,6 +197,8 @@ sh user-service/mvnw -B '-Dtest=*Test' \
 This selection excludes `*ApplicationTests`, which initialize the Spring application context.
 
 For a complete `verify` run and real HTTP workflows, the required infrastructure must also be started.
+
+On December 13, 2026, after adding streaks, badges, the leaderboard, the player shortcuts, the dark theme and the English interface: 172 Java tests (including 5 Flyway/PostgreSQL checks run with `-Dlms.db.url`), 28 frontend unit tests and 38 controlled-API browser scenarios (including 3 decoded-video scenarios and a WCAG AA text-contrast scan of eight pages in both themes) passed. The real-service stack could not be started in that environment because the pinned `minio/minio` image could no longer be pulled from Docker Hub; set `MINIO_IMAGE` to a reachable MinIO image if you see the same error.
 
 During local validation on October 23, 2026, 140 Java tests, 39 real HTTP scenarios, 12 frontend unit tests, and 37 browser scenarios passed.
 
