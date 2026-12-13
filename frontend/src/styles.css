@@ -1328,6 +1328,9 @@ progress::-moz-progress-bar {
 .purchase-body {
   padding: 23px;
 }
+.purchase-body > .button + .button {
+  margin-top: 10px;
+}
 .purchase-price {
   display: flex;
   align-items: baseline;

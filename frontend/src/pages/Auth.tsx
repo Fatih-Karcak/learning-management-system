@@ -7,7 +7,7 @@ import type { Auth, User } from '../types';
 import { ErrorBox, Field, Loading, Submit, Success } from '../ui';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
-  const { session, signIn } = useAuth();
+  const { session, signIn, notice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [busy, setBusy] = useState(false);
@@ -72,14 +72,15 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             : 'Kaldığın yerden devam etmeye hazır mısın?'}
         </p>
         {error ? <ErrorBox error={error} /> : null}
+        {!error && !register && notice ? <Success>{notice}</Success> : null}
         <form onSubmit={submit} key={String(register)}>
           {register && (
             <div className="form-grid">
               <Field label="Ad">
-                <input name="firstName" required autoComplete="given-name" />
+                <input name="firstName" required maxLength={100} autoComplete="given-name" />
               </Field>
               <Field label="Soyad">
-                <input name="lastName" required autoComplete="family-name" />
+                <input name="lastName" required maxLength={100} autoComplete="family-name" />
               </Field>
             </div>
           )}
@@ -97,6 +98,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
               name="password"
               type="password"
               minLength={register ? 12 : undefined}
+              maxLength={register ? 72 : undefined}
               required
               autoComplete={register ? 'new-password' : 'current-password'}
             />

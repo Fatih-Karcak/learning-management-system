@@ -160,7 +160,10 @@ export default function Security() {
               const f = new FormData(e.currentTarget);
               change.mutate(
                 { path: '/users/me/mfa', method: 'DELETE', data: { code: f.get('code') } },
-                { onSuccess: signOut },
+                {
+                  onSuccess: () =>
+                    signOut('İki adımlı doğrulama kapatıldı. Güvenliğin için yeniden giriş yap.'),
+                },
               );
             }}
           >
@@ -235,7 +238,12 @@ export default function Security() {
         <button
           className="text-button danger"
           onClick={() =>
-            change.mutate({ path: '/users/me/sessions', method: 'DELETE' }, { onSuccess: signOut })
+            change.mutate(
+              { path: '/users/me/sessions', method: 'DELETE' },
+              {
+                onSuccess: () => signOut('Tüm oturumların kapatıldı. Yeniden giriş yapabilirsin.'),
+              },
+            )
           }
         >
           Tüm oturumları kapat
@@ -278,7 +286,12 @@ export default function Security() {
             )
               change.mutate(
                 { path: '/users/me/erasure', data: { password: f.get('password') } },
-                { onSuccess: signOut },
+                {
+                  onSuccess: () =>
+                    signOut(
+                      'Hesap kapatma talebin alındı. Hesabın yönetici incelemesine iletildi.',
+                    ),
+                },
               );
           }}
         >

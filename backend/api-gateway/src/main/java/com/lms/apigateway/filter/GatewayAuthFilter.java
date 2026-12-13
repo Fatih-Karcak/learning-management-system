@@ -54,6 +54,15 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         String path = request.getRequestURI();
 
+        // 0) Yetki kararları ham yol üzerinde önek karşılaştırmasıyla verilir (internal engeli,
+        //    herkese açık yollar, yönetici kapsamları). Arka servis veya HTTP istemcisi yolu
+        //    normalize ederse "/courses/x/../admin" gibi bir istek bu kontrolleri atlatabilirdi.
+        //    Bu yüzden normalize edilmemiş veya kodlanmış ayraç içeren yollar en baştan reddedilir.
+        if (!isCanonicalPath(path)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
         // 1) internal path'ler dışarıdan asla erişilemez
         if (path.startsWith("/api/v1/internal/")) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -118,6 +127,29 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             wrapped.setHeader("X-User-Role", role);
         }
         filterChain.doFilter(wrapped, response);
+    }
+
+    /**
+     * True when the raw request path is already in canonical form, so the prefix checks in this
+     * filter and in admin scope rules see exactly the path the downstream service will route.
+     */
+    static boolean isCanonicalPath(String path) {
+        if (path == null || !path.startsWith("/")) return false;
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        if (
+            lower.contains("//") ||
+            lower.contains(";") ||
+            lower.contains("\\") ||
+            lower.contains("%2e") ||
+            lower.contains("%2f") ||
+            lower.contains("%5c") ||
+            lower.contains("%25") ||
+            lower.contains("%3b")
+        ) return false;
+        for (String segment : path.split("/", -1)) {
+            if (segment.equals(".") || segment.equals("..")) return false;
+        }
+        return true;
     }
 
     private String extractToken(HttpServletRequest request) {

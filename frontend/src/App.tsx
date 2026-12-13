@@ -278,7 +278,7 @@ function Layout() {
                     <small>{roleLabels[user.role]}</small>
                   </span>
                 </Link>
-                <button className="icon-button" onClick={signOut} aria-label="Çıkış yap">
+                <button className="icon-button" onClick={() => signOut()} aria-label="Çıkış yap">
                   <LogOut size={18} />
                 </button>
               </>

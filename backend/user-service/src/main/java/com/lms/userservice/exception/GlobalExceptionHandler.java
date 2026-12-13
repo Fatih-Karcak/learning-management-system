@@ -41,13 +41,16 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getAllErrors().forEach(error -> {
-            String field = ((FieldError) error).getField();
-            errors.put(field, error.getDefaultMessage());
+            String field = error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName();
+            errors.put(field, error.getDefaultMessage() == null ? "Geçersiz değer" : error.getDefaultMessage());
         });
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Map<String, String>>builder()
                         .success(false)
-                        .message("Validasyon hatası")
+                        // Show the field messages themselves; the client displays this text.
+                        .message(errors.isEmpty()
+                                ? "Validasyon hatası"
+                                : String.join(" ", new java.util.TreeSet<>(errors.values())))
                         .data(errors)
                         .build());
     }

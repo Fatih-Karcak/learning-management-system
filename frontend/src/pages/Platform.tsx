@@ -561,6 +561,7 @@ export function WishButton({ courseId }: { courseId: string }) {
     <>
       <button
         className="button secondary"
+        aria-pressed={!!found}
         disabled={m.isPending || q.isPending}
         onClick={() => m.mutate()}
       >

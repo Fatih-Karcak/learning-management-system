@@ -106,7 +106,6 @@ export default function CourseDetail() {
             {c.categoryName} <span>•</span> {levels[c.level]}
           </div>
           <h1 className="detail-title">{c.title}</h1>
-          <WishButton courseId={c.id} />
           <p className="detail-description">{c.shortDescription}</p>
           {c.targetAudience && (
             <section className="panel">
@@ -330,6 +329,7 @@ export default function CourseDetail() {
               </Link>
             )}
             {join.error && <ErrorBox error={join.error} />}
+            {!owner && !enrollment.data && <WishButton courseId={c.id} />}
             <p className="purchase-note">Kendi hızında öğren, istediğin zaman devam et.</p>
             <div className="purchase-features">
               <span>
@@ -343,7 +343,8 @@ export default function CourseDetail() {
                 <Check size={18} /> İlerleme takibi ve sertifika
               </span>
             </div>
-            <Badge value={c.status} />
+            {/* Students only see published courses; the status matters to owners and reviewers. */}
+            {c.status !== 'PUBLISHED' && <Badge value={c.status} />}
             {c.previewVideoUrl && (
               <button className="text-button" onClick={() => setShowTrailer(true)}>
                 <Play size={15} /> Tanıtım videosunu izle

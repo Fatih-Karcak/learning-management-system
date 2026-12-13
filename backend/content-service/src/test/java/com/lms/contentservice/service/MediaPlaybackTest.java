@@ -1,6 +1,7 @@
 package com.lms.contentservice.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.lms.contentservice.client.EnrollmentClient;
@@ -114,6 +115,45 @@ class MediaPlaybackTest {
         assertThrows(MediaNotFoundException.class, () ->
             service.getManifestContent(asset.getId(), asset.getOwnerId(), "INSTRUCTOR")
         );
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void segmentsReuseARecentAccessDecisionAndRecheckAfterItExpires() throws Exception {
+        long[] now = { 1_000_000 };
+        ReflectionTestUtils.setField(service, "clock", (java.util.function.LongSupplier) () -> now[0]);
+        asset.setCourseId(course);
+        when(enrollments.checkEnrollment(course, student)).thenReturn(
+            new EnrollmentCheckResult(true, "ok", true)
+        );
+        when(storage.download(eq("hls"), anyString())).thenAnswer(invocation ->
+            new ByteArrayInputStream("#EXTM3U".getBytes(StandardCharsets.UTF_8))
+        );
+        service.getManifestContent(asset.getId(), student, "STUDENT");
+        for (int i = 0; i < 5; i++) service.getSegmentStream(asset.getId(), "master" + i + ".ts", student, "STUDENT");
+        verify(enrollments, times(1)).checkEnrollment(course, student);
+
+        // Enrollment revoked: once the grant expires, the next segment is refused.
+        when(enrollments.checkEnrollment(course, student)).thenReturn(
+            new EnrollmentCheckResult(true, "ok", false)
+        );
+        now[0] += MediaService.SEGMENT_GRANT_TTL_MS + 1;
+        assertThrows(UnauthorizedMediaAccessException.class, () ->
+            service.getSegmentStream(asset.getId(), "master9.ts", student, "STUDENT")
+        );
+        // The manifest never relies on a remembered decision.
+        assertThrows(UnauthorizedMediaAccessException.class, () ->
+            service.getManifestContent(asset.getId(), student, "STUDENT")
+        );
+    }
+
+    @Test
+    void segmentNamesThatAreNotPlainFileNamesNeverReachStorage() {
+        for (String name : new String[] { "../raw/secret.ts", "a/b.ts", "x.ts.m3u8", ".ts", "%2e%2e.ts" }) {
+            assertThrows(MediaNotFoundException.class, () ->
+                service.getSegmentStream(asset.getId(), name, asset.getOwnerId(), "INSTRUCTOR")
+            );
+        }
         verifyNoInteractions(storage);
     }
 }

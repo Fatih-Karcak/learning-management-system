@@ -378,13 +378,13 @@ public class CourseService {
                     new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
                 p.add(cb.equal(root.get("status"), CourseStatus.PUBLISHED));
                 if (!query.isBlank()) {
-                    String term =
-                        "%" + query.toLowerCase(java.util.Locale.ROOT) + "%";
+                    // "%" ve "_" kullanıcı metninde joker karakter olarak yorumlanmamalı.
+                    String term = "%" + escapeLike(query.toLowerCase(java.util.Locale.ROOT)) + "%";
                     p.add(
                         cb.or(
-                            cb.like(cb.lower(root.get("title")), term),
-                            cb.like(cb.lower(root.get("description")), term),
-                            cb.like(cb.lower(root.get("instructorName")), term)
+                            cb.like(cb.lower(root.get("title")), term, '\\'),
+                            cb.like(cb.lower(root.get("description")), term, '\\'),
+                            cb.like(cb.lower(root.get("instructorName")), term, '\\')
                         )
                     );
                 }
@@ -415,6 +415,10 @@ public class CourseService {
                 );
             }, page)
             .map(courseMapper::toSummaryResponse);
+    }
+
+    static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     public Page<CourseSummaryResponse> getPublishedCourses(Pageable pageable) {

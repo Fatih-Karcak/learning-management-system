@@ -537,6 +537,39 @@ test('profile updates omit blank password changes', async ({ page }) => {
   expect(payload).not.toHaveProperty('newPassword');
   expect(payload).not.toHaveProperty('currentPassword');
 });
+test('changing the password ends the session and explains how to continue', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  let payload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/users/me', async (route) => {
+    if (route.request().method() === 'PUT') payload = route.request().postDataJSON();
+    await route.fulfill({ json: envelope(user) });
+  });
+  await page.goto('/profile');
+  await page.getByLabel('Mevcut şifre').fill('old-password-123');
+  await page.getByLabel('Yeni şifre').fill('kısa');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  expect(payload).toBeUndefined();
+  await page.getByLabel('Yeni şifre').fill('a-new-strong-password');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('Yeni şifrenle tekrar giriş yap');
+  expect(payload?.newPassword).toBe('a-new-strong-password');
+  expect(await page.evaluate(() => sessionStorage.getItem('ileri.session'))).toBeNull();
+});
+test('an expired session sends the user to login with an explanation', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({ status: 401, json: { success: false } }),
+  );
+  await page.route('**/api/v1/enrollments/**', (route) =>
+    route.fulfill({ status: 401, json: { success: false } }),
+  );
+  await page.goto('/my-learning');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('Oturumun sona erdi');
+});
 test('refund submits the owned payment and displays its status', async ({ page }) => {
   await session(page);
   await mockApi(page);

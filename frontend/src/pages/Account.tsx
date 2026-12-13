@@ -46,6 +46,11 @@ export function Profile() {
     }
     try {
       const result = await api<User>('/users/me', { method: 'PUT', body: body(data) });
+      if (data.newPassword) {
+        // The server ends every session after a password change, this one included.
+        signOut('Şifren değiştirildi. Yeni şifrenle tekrar giriş yap.');
+        return;
+      }
       updateUser(result);
       setSaved(true);
     } catch (e) {
@@ -65,7 +70,7 @@ export function Profile() {
     setError(null);
     try {
       await api('/users/me', { method: 'DELETE' });
-      signOut();
+      signOut('Hesabın devre dışı bırakıldı.');
     } catch (e) {
       setError(e);
     } finally {
@@ -105,6 +110,7 @@ export function Profile() {
                 <input
                   name="firstName"
                   required
+                  maxLength={100}
                   defaultValue={user.firstName}
                   autoComplete="given-name"
                 />
@@ -113,6 +119,7 @@ export function Profile() {
                 <input
                   name="lastName"
                   required
+                  maxLength={100}
                   defaultValue={user.lastName}
                   autoComplete="family-name"
                 />
@@ -122,17 +129,21 @@ export function Profile() {
               <input
                 name="phoneNumber"
                 type="tel"
+                maxLength={20}
+                pattern="\+?[0-9 \(\)\-]{7,20}"
+                title="Ülke koduyla birlikte en az 7 rakam"
                 defaultValue={user.phoneNumber}
                 autoComplete="tel"
               />
             </Field>
             <Field label="Hakkında">
-              <textarea name="bio" rows={4} defaultValue={user.bio} />
+              <textarea name="bio" rows={4} maxLength={2000} defaultValue={user.bio} />
             </Field>
             <Field label="Profil görseli adresi">
               <input
                 name="avatarUrl"
                 type="url"
+                maxLength={500}
                 defaultValue={user.avatarUrl}
                 placeholder="https://…"
               />
@@ -144,11 +155,15 @@ export function Profile() {
               <Field label="Mevcut şifre">
                 <input name="currentPassword" type="password" autoComplete="current-password" />
               </Field>
-              <Field label="Yeni şifre">
+              <Field
+                label="Yeni şifre"
+                hint="12–72 karakter. Kaydettikten sonra yeniden giriş yaparsın."
+              >
                 <input
                   name="newPassword"
                   type="password"
-                  minLength={8}
+                  minLength={12}
+                  maxLength={72}
                   autoComplete="new-password"
                 />
               </Field>
