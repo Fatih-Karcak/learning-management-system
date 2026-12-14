@@ -1,6 +1,7 @@
 package com.lms.enrollmentservice.controller;
 
 import com.lms.enrollmentservice.dto.response.ApiResponse;
+import com.lms.enrollmentservice.service.AchievementService;
 import com.lms.enrollmentservice.service.LearningToolsService;
 import jakarta.validation.Valid;
 import java.util.*;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 public class LearningToolsController {
 
     private final LearningToolsService service;
+    private final AchievementService achievements;
 
     private UUID id(Authentication a) {
         return UUID.fromString(a.getName());
@@ -29,7 +31,29 @@ public class LearningToolsController {
 
     @GetMapping("/learning/export")
     public ApiResponse<?> export(Authentication a) {
-        return ApiResponse.success(service.export(id(a)), "Kişisel öğrenme verileri");
+        var data = new java.util.LinkedHashMap<String, Object>(service.export(id(a)));
+        data.put("leaderboardProfile", achievements.profileForExport(id(a)));
+        data.put("achievements", achievements.summary(id(a)));
+        return ApiResponse.success(data, "Kişisel öğrenme verileri");
+    }
+
+    @GetMapping("/learning/achievements")
+    public ApiResponse<AchievementService.Summary> achievements(Authentication a) {
+        return ApiResponse.success(achievements.summary(id(a)), "Başarılar");
+    }
+
+    @GetMapping("/learning/leaderboard")
+    public ApiResponse<AchievementService.Leaderboard> leaderboard(Authentication a) {
+        return ApiResponse.success(achievements.leaderboard(id(a)), "Haftalık sıralama");
+    }
+
+    @PutMapping("/learning/leaderboard")
+    public ApiResponse<AchievementService.Leaderboard> leaderboardSettings(
+        Authentication a,
+        @Valid @RequestBody AchievementService.LeaderboardSettings settings
+    ) {
+        achievements.updateLeaderboard(id(a), settings);
+        return ApiResponse.success(achievements.leaderboard(id(a)), "Sıralama tercihi kaydedildi");
     }
 
     @PostMapping("/learning/tasks")

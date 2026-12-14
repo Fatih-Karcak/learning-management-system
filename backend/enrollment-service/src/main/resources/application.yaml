@@ -2,6 +2,11 @@ server:
   port: 8083
 
 spring:
+  data:
+    web:
+      pageable:
+        # Sayfalı uç noktalar tek istekte en fazla 100 kayıt döndürür.
+        max-page-size: 100
   config:
     import: optional:file:.env[.properties],optional:file:../.env[.properties],optional:file:backend/.env[.properties]
   application:

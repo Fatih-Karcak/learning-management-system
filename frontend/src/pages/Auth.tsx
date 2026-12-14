@@ -5,9 +5,10 @@ import { api, body } from '../api';
 import { useAuth } from '../auth';
 import type { Auth, User } from '../types';
 import { ErrorBox, Field, Loading, Submit, Success } from '../ui';
+import { t } from '../i18n';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
-  const { session, signIn } = useAuth();
+  const { session, signIn, notice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [busy, setBusy] = useState(false);
@@ -45,64 +46,62 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     <div className="auth-layout">
       <div className="auth-story">
         <span className="eyebrow">
-          <Sparkles size={15} /> MERAKININ PEŞİNDEN GİT
+          <Sparkles size={15} /> {t('auth.eyebrow')}
         </span>
         <h1>
-          Bir sonraki
+          {t('auth.storyTitle1')}
           <br />
-          adımın, <em>ileri.</em>
+          {t('auth.storyTitle2')} <em>{t('auth.storyTitleEm')}</em>
         </h1>
-        <p>Yeni beceriler, yeni bakış açıları. Kendi hızında öğren, hedeflerine yaklaş.</p>
+        <p>{t('auth.storyText')}</p>
         <div className="auth-art">
           <BookOpen size={100} strokeWidth={1} />
-          <div className="floating-tag">Her gün yeni bir başlangıç ↗</div>
+          <div className="floating-tag">{t('auth.storyTag')}</div>
         </div>
         <div className="story-footer">
-          <span>01 — Keşfet</span>
-          <span>02 — Öğren</span>
-          <span>03 — Gelişim</span>
+          <span>{t('auth.step1')}</span>
+          <span>{t('auth.step2')}</span>
+          <span>{t('auth.step3')}</span>
         </div>
       </div>
       <section className="auth-form panel">
-        <span className="eyebrow">İLERİ AKADEMİ</span>
-        <h2>{register ? 'Yeni bir başlangıç yap.' : 'Yeniden hoş geldin.'}</h2>
-        <p>
-          {register
-            ? 'Öğrenme yolculuğun burada başlıyor.'
-            : 'Kaldığın yerden devam etmeye hazır mısın?'}
-        </p>
+        <span className="eyebrow">{t('auth.formEyebrow')}</span>
+        <h2>{register ? t('auth.registerTitle') : t('auth.loginTitle')}</h2>
+        <p>{register ? t('auth.registerText') : t('auth.loginText')}</p>
         {error ? <ErrorBox error={error} /> : null}
+        {!error && !register && notice ? <Success>{notice}</Success> : null}
         <form onSubmit={submit} key={String(register)}>
           {register && (
             <div className="form-grid">
-              <Field label="Ad">
-                <input name="firstName" required autoComplete="given-name" />
+              <Field label={t('auth.firstName')}>
+                <input name="firstName" required maxLength={100} autoComplete="given-name" />
               </Field>
-              <Field label="Soyad">
-                <input name="lastName" required autoComplete="family-name" />
+              <Field label={t('auth.lastName')}>
+                <input name="lastName" required maxLength={100} autoComplete="family-name" />
               </Field>
             </div>
           )}
-          <Field label="E-posta adresi">
+          <Field label={t('auth.email')}>
             <input
               name="email"
               type="email"
               required
               autoComplete="email"
-              placeholder="sen@ornek.com"
+              placeholder={t('auth.emailPlaceholder')}
             />
           </Field>
-          <Field label="Şifre" hint={register ? 'En az 12 karakter kullanın.' : undefined}>
+          <Field label={t('auth.password')} hint={register ? t('auth.passwordHint') : undefined}>
             <input
               name="password"
               type="password"
               minLength={register ? 12 : undefined}
+              maxLength={register ? 72 : undefined}
               required
               autoComplete={register ? 'new-password' : 'current-password'}
             />
           </Field>
           {!register && askOtp && (
-            <Field label="Doğrulama kodu" hint="Doğrulayıcı uygulamandaki 6 haneli kod.">
+            <Field label={t('auth.otp')} hint={t('auth.otpHint')}>
               <input
                 name="otp"
                 inputMode="numeric"
@@ -117,29 +116,29 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           {!register && (
             <div className="auth-links">
               <Link className="text-link" to="/forgot-password">
-                Parolamı unuttum
+                {t('auth.forgot')}
               </Link>
               {!askOtp && (
                 <button type="button" className="text-link" onClick={() => setAskOtp(true)}>
-                  İki adımlı doğrulama kodum var
+                  {t('auth.haveOtp')}
                 </button>
               )}
             </div>
           )}
           {register && (
-            <Field label="Nasıl katılmak istersin?">
+            <Field label={t('auth.joinAs')}>
               <select name="role">
-                <option value="STUDENT">Öğrenci — yeni şeyler öğrenmek istiyorum</option>
-                <option value="INSTRUCTOR">Eğitmen — bilgimi paylaşmak istiyorum</option>
+                <option value="STUDENT">{t('auth.joinStudent')}</option>
+                <option value="INSTRUCTOR">{t('auth.joinInstructor')}</option>
               </select>
             </Field>
           )}
-          <Submit busy={busy}>{register ? 'Hesabımı oluştur' : 'Giriş yap'}</Submit>
+          <Submit busy={busy}>{register ? t('auth.createAccount') : t('auth.signIn')}</Submit>
         </form>
         <div className="auth-switch">
-          {register ? 'Zaten hesabın var mı?' : 'Henüz hesabın yok mu?'}{' '}
+          {register ? t('auth.haveAccount') : t('auth.noAccount')}{' '}
           <Link to={register ? '/login' : '/register'} state={location.state}>
-            {register ? 'Giriş yap' : 'Ücretsiz katıl'} <ArrowRight size={14} />
+            {register ? t('auth.signIn') : t('auth.joinFree')} <ArrowRight size={14} />
           </Link>
         </div>
       </section>
@@ -172,20 +171,18 @@ export function VerifyEmail() {
   return (
     <section className="panel narrow centered">
       <MailCheck size={48} />
-      <h1>E-posta doğrulama</h1>
+      <h1>{t('auth.verifyTitle')}</h1>
       {!token ? (
-        <ErrorBox
-          error={new Error('Doğrulama bağlantısı eksik. E-postanızdaki bağlantıyı kullanın.')}
-        />
+        <ErrorBox error={new Error(t('auth.verifyMissing'))} />
       ) : error ? (
         <ErrorBox error={error} />
       ) : done ? (
-        <Success>E-posta adresiniz doğrulandı. Hesabınıza giriş yapabilirsiniz.</Success>
+        <Success>{t('auth.verifyDone')}</Success>
       ) : (
         <Loading />
       )}
       <Link className="button primary" to="/login">
-        Giriş yap
+        {t('auth.signIn')}
       </Link>
     </section>
   );
@@ -199,23 +196,17 @@ export function RecoverPassword({ reset = false }: { reset?: boolean }) {
   if (reset && !params.get('token'))
     return (
       <section className="panel narrow">
-        <h1>Yeni parola belirle</h1>
-        <ErrorBox
-          error={
-            new Error('Sıfırlama bağlantısı eksik veya hatalı. E-postandaki bağlantıyı kullan.')
-          }
-        />
+        <h1>{t('auth.resetTitle')}</h1>
+        <ErrorBox error={new Error(t('auth.resetMissing'))} />
         <Link className="button secondary" to="/forgot-password">
-          Yeni bağlantı iste
+          {t('auth.requestNewLink')}
         </Link>
       </section>
     );
   return (
     <section className="panel narrow">
-      <h1>{reset ? 'Yeni parola belirle' : 'Parolamı unuttum'}</h1>
-      {!reset && (
-        <p>Hesabına kayıtlı e-posta adresini yaz; sana bir sıfırlama bağlantısı gönderelim.</p>
-      )}
+      <h1>{reset ? t('auth.resetTitle') : t('auth.forgotTitle')}</h1>
+      {!reset && <p>{t('auth.forgotText')}</p>}
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -240,7 +231,7 @@ export function RecoverPassword({ reset = false }: { reset?: boolean }) {
         }}
       >
         {reset ? (
-          <Field label="Yeni parola — en az 12 karakter">
+          <Field label={t('auth.newPassword')}>
             <input
               name="password"
               type="password"
@@ -251,21 +242,15 @@ export function RecoverPassword({ reset = false }: { reset?: boolean }) {
             />
           </Field>
         ) : (
-          <Field label="E-posta adresi">
+          <Field label={t('auth.email')}>
             <input name="email" type="email" required autoComplete="email" />
           </Field>
         )}
-        <Submit busy={busy}>{reset ? 'Parolayı yenile' : 'Sıfırlama bağlantısı gönder'}</Submit>
+        <Submit busy={busy}>{reset ? t('auth.resetSubmit') : t('auth.forgotSubmit')}</Submit>
       </form>
-      {done && (
-        <Success>
-          {reset
-            ? 'Parolan yenilendi. Tekrar giriş yapabilirsin.'
-            : 'Adres uygunsa sıfırlama bağlantısı e-posta ile gönderilecek.'}
-        </Success>
-      )}
+      {done && <Success>{reset ? t('auth.resetDone') : t('auth.forgotDone')}</Success>}
       {!!error && <ErrorBox error={error} />}
-      <Link to="/login">Giriş yap</Link>
+      <Link to="/login">{t('auth.signIn')}</Link>
     </section>
   );
 }

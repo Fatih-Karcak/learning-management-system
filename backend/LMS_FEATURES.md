@@ -51,6 +51,8 @@ Tüm yollar `/api/v1` altındadır; normal işlemlerde `Authorization: Bearer �
 | `GET/PUT …/quiz/manage`, `GET/POST …/quiz/attempts`                           | Eğitmen test hazırlama; öğrenci denemeleri.                      |
 | `GET …/assignment/my`, `POST …/assignment`                                    | Öğrenci ödev durumu ve teslimi.                                  |
 | `GET …/assignment/submissions`, `PUT …/assignment/submissions/{id}`           | Eğitmen teslim listesi ve değerlendirme.                         |
+| `GET /enrollments/learning/achievements`                                      | Haftalık dakika/ders, seri, toplamlar ve rozet ilerlemesi.       |
+| `GET/PUT /enrollments/learning/leaderboard`                                   | İsteğe bağlı haftalık sıralama; `visible`, `displayName`.        |
 | `GET/POST /courses/{courseId}/questions`, `GET/POST …/{id}/replies`           | Kurs/ders soru-cevap.                                            |
 | `PUT …/{questionId}/accepted/{replyId}`, `DELETE …/{questionId}`              | Çözüm seçme ve yetkili silme.                                    |
 

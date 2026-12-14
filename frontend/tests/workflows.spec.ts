@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startDecodedVideo } from './videoAssertions';
+import { textContrastIssues } from './contrast';
 
 const course = {
   id: 'course-1',
@@ -69,6 +70,32 @@ const enrollment = {
   progressPercentage: 0,
   enrolledAt: '2026-01-01T00:00:00',
 };
+function achievementSummary() {
+  const week = [
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-13',
+  ].map((day, i) => ({ day, minutes: [10, 0, 20, 15, 0, 0, 0][i], lessons: i === 0 ? 1 : 0 }));
+  return {
+    today: '2026-12-10',
+    weekStart: '2026-12-07',
+    week,
+    weekMinutes: 45,
+    weekLessons: 1,
+    currentStreak: 2,
+    longestStreak: 4,
+    activeToday: true,
+    totals: { lessonsCompleted: 3, coursesCompleted: 0, totalMinutes: 130, longestStreak: 4 },
+    badges: [
+      { code: 'FIRST_LESSON', metric: 'LESSONS', earned: true, progress: 1, target: 1 },
+      { code: 'STREAK_3', metric: 'STREAK', earned: false, progress: 2, target: 3 },
+    ],
+  };
+}
 const envelope = (data: unknown) => ({ success: true, data });
 const pageData = (content: unknown[]) => ({
   content,
@@ -148,6 +175,36 @@ async function mockApi(page: Page, role = 'STUDENT') {
         totalSeconds: 3,
       };
     } else if (path.startsWith('/api/v1/progress/')) data = [];
+    else if (path === '/api/v1/enrollments/learning/achievements') data = achievementSummary();
+    else if (path === '/api/v1/enrollments/learning/dashboard')
+      data = {
+        daily: [{ day: '2026-12-10', minutes: 15 }],
+        weekMinutes: 45,
+        tasks: [
+          {
+            id: 'task-1',
+            title: 'Bölüm 1 notlarını tekrar et',
+            due_date: '2026-12-12',
+            done: false,
+          },
+        ],
+        bookmarks: [],
+      };
+    else if (path === '/api/v1/enrollments/learning/leaderboard')
+      data = {
+        weekStart: '2026-12-07',
+        visible: true,
+        displayName: 'Ece K.',
+        myRank: 2,
+        myMinutes: 45,
+        entries: [
+          { rank: 1, displayName: 'Ada', minutes: 120, me: false },
+          { rank: 2, displayName: 'Ece K.', minutes: 45, me: true },
+          { rank: 3, displayName: 'Mert', minutes: 30, me: false },
+        ],
+      };
+    else if (path === '/api/v1/users/me/preferences')
+      data = { learningEmails: true, announcements: true, weeklyTargetMinutes: 60 };
     await route.fulfill({ json: envelope(data) });
   });
 }
@@ -446,6 +503,66 @@ test.describe('decoded student video playback', () => {
     const video = page.locator('video');
     await startDecodedVideo(video);
   });
+
+  test('speed menu and keyboard shortcuts control the protected video', async ({ page }) => {
+    await session(page);
+    await mockApi(page);
+    const playableCourse = structuredClone(course);
+    Object.assign(playableCourse.sections[0].lessons[1], { videoUrl: streamUrl });
+    await page.route('**/api/v1/courses/course-1', (route) =>
+      route.fulfill({ json: envelope(playableCourse) }),
+    );
+    await page.route(`**/api/v1/media/${mediaId}**`, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('.m3u8'))
+        await route.fulfill({ contentType: 'application/vnd.apple.mpegurl', body: manifest });
+      else if (path.endsWith('.ts'))
+        await route.fulfill({ contentType: 'video/mp2t', body: segment });
+      else await route.fulfill({ json: envelope(media) });
+    });
+    await page.goto('/learn/enrollment-1?lesson=lesson-2');
+    const video = page.locator('video');
+    await startDecodedVideo(video);
+    const state = () =>
+      video.evaluate((element) => {
+        const media = element as HTMLVideoElement;
+        return { rate: media.playbackRate, paused: media.paused, time: media.currentTime };
+      });
+
+    await page.getByLabel('Hız', { exact: true }).selectOption('1.5');
+    await expect.poll(async () => (await state()).rate).toBe(1.5);
+    expect(await page.evaluate(() => localStorage.getItem('ileri.playbackRate'))).toBe('1.5');
+
+    await page.locator('body').press('Shift+Period');
+    await expect.poll(async () => (await state()).rate).toBe(1.75);
+    await expect(page.getByLabel('Hız', { exact: true })).toHaveValue('1.75');
+
+    await page.locator('body').press('Space');
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    await video.evaluate((element) => ((element as HTMLVideoElement).currentTime = 2));
+    await page.locator('body').press('ArrowLeft');
+    await expect.poll(async () => (await state()).time).toBe(0);
+    await page.locator('body').press('ArrowRight');
+    await expect.poll(async () => (await state()).time).toBeGreaterThan(2);
+
+    // The 3 s fixture is now at its end; Space starts it again from the beginning.
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    await page.locator('body').press('Space');
+    await expect.poll(async () => (await state()).paused).toBe(false);
+    await page.locator('body').press('Space');
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    expect((await state()).time).toBeLessThan(3);
+
+    // Shortcuts never fire while the learner is typing elsewhere on the page.
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'typing-probe';
+      document.body.append(input);
+    });
+    await page.locator('#typing-probe').press('Space');
+    await page.locator('#typing-probe').press('Shift+Comma');
+    expect(await state()).toMatchObject({ paused: true, rate: 1.75 });
+  });
 });
 test('unsupported H.264 playback shows a useful error before starting a protected stream', async ({
   page,
@@ -536,6 +653,39 @@ test('profile updates omit blank password changes', async ({ page }) => {
   expect(payload?.firstName).toBe('Ece Nur');
   expect(payload).not.toHaveProperty('newPassword');
   expect(payload).not.toHaveProperty('currentPassword');
+});
+test('changing the password ends the session and explains how to continue', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  let payload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/users/me', async (route) => {
+    if (route.request().method() === 'PUT') payload = route.request().postDataJSON();
+    await route.fulfill({ json: envelope(user) });
+  });
+  await page.goto('/profile');
+  await page.getByLabel('Mevcut şifre').fill('old-password-123');
+  await page.getByLabel('Yeni şifre').fill('kısa');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  expect(payload).toBeUndefined();
+  await page.getByLabel('Yeni şifre').fill('a-new-strong-password');
+  await page.getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('Yeni şifrenle tekrar giriş yap');
+  expect(payload?.newPassword).toBe('a-new-strong-password');
+  expect(await page.evaluate(() => sessionStorage.getItem('ileri.session'))).toBeNull();
+});
+test('an expired session sends the user to login with an explanation', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({ status: 401, json: { success: false } }),
+  );
+  await page.route('**/api/v1/enrollments/**', (route) =>
+    route.fulfill({ status: 401, json: { success: false } }),
+  );
+  await page.goto('/my-learning');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('status')).toContainText('Oturumun sona erdi');
 });
 test('refund submits the owned payment and displays its status', async ({ page }) => {
   await session(page);
@@ -903,4 +1053,138 @@ test('login asks for the two-step code only when needed and pages name the brows
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
   await expect(page).toHaveTitle('Genel bakış · İleri Akademi');
   expect(attempts).toBe(2);
+});
+
+test('weekly progress shows minutes against the goal and saves a new goal', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  let saved: any;
+  let preferences = { learningEmails: true, announcements: false, weeklyTargetMinutes: 60 };
+  await page.route('**/api/v1/users/me/preferences', async (route) => {
+    if (route.request().method() === 'PUT') {
+      saved = route.request().postDataJSON();
+      preferences = saved;
+    }
+    await route.fulfill({ json: envelope(preferences) });
+  });
+  await page.goto('/');
+  const card = page.getByRole('region', { name: 'Bu haftaki çalışman' });
+  await expect(card.locator('.weekly-hero')).toHaveText('45/ 60 dk hedef');
+  await expect(card.getByText('Haftalık hedef: %75 tamamlandı')).toBeVisible();
+  await expect(card.getByText('2 günlük seri')).toBeVisible();
+  await expect(
+    card.getByRole('table', { name: 'Bu haftanın günlük çalışma dakikaları' }),
+  ).toHaveCount(1);
+  await card.getByRole('button', { name: 'Hedefi değiştir' }).click();
+  await card.getByLabel('Haftalık hedef (dakika)').fill('90');
+  await card.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(card.getByText('Haftalık hedefin güncellendi.')).toBeVisible();
+  expect(saved).toEqual({ learningEmails: true, announcements: false, weeklyTargetMinutes: 90 });
+  await expect(card.getByText('Haftalık hedef: %50 tamamlandı')).toBeVisible();
+});
+
+test('achievements page lists badges and the leaderboard is opt-in', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  let board: any = {
+    weekStart: '2026-12-07',
+    visible: false,
+    displayName: null,
+    myRank: null,
+    myMinutes: 45,
+    entries: [{ rank: 1, displayName: 'Ada', minutes: 120, me: false }],
+  };
+  let sent: any;
+  await page.route('**/api/v1/enrollments/learning/leaderboard', async (route) => {
+    if (route.request().method() === 'PUT') {
+      sent = route.request().postDataJSON();
+      board = {
+        ...board,
+        visible: sent.visible,
+        displayName: sent.displayName,
+        myRank: 2,
+        entries: [
+          ...board.entries,
+          { rank: 2, displayName: sent.displayName, minutes: 45, me: true },
+        ],
+      };
+    }
+    await route.fulfill({ json: envelope(board) });
+  });
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Ana menü', exact: true })
+    .getByRole('link', { name: 'Başarılarım' })
+    .click();
+  await expect(page).toHaveURL('/achievements');
+  await expect(page).toHaveTitle(/Başarılarım/);
+  await expect(page.getByText('1 / 2 rozet kazanıldı')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Kazanıldı' })).toHaveCount(1);
+  await expect(page.getByText('2 / 3')).toBeVisible();
+  await expect(page.getByText('Sıralamada görünmüyorsun. Bu hafta 45 dk çalıştın.')).toBeVisible();
+
+  await page.getByLabel('Sıralamada görün').check();
+  await page.getByLabel('Takma ad').fill('Ece K.');
+  await page.getByRole('button', { name: 'Tercihi kaydet' }).click();
+  await expect(page.getByText('Sıralama tercihin kaydedildi.')).toBeVisible();
+  expect(sent).toEqual({ visible: true, displayName: 'Ece K.' });
+  await expect(page.getByText('Bu hafta 2. sıradasın (45 dk).')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Ece K\..*Sen/ })).toBeVisible();
+});
+
+test('language and theme choices apply immediately and survive a reload', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  await page.goto('/');
+  await page.getByLabel('Dil', { exact: true }).selectOption('en');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('navigation', { name: 'Main menu', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your study this week' })).toBeVisible();
+  await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('navigation', { name: 'Main menu', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+    background,
+  );
+  expect(background).not.toBe('rgb(247, 248, 245)');
+  await page.screenshot({ path: 'test-results/dashboard-dark-en.png', fullPage: true });
+  await page.getByLabel('Language', { exact: true }).selectOption('tr');
+  await expect(page.getByRole('navigation', { name: 'Ana menü', exact: true })).toBeVisible();
+});
+
+test('text stays readable in the light and dark themes', async ({ page }) => {
+  await session(page);
+  await mockApi(page);
+  const report: Record<string, unknown> = {};
+  for (const theme of ['light', 'dark']) {
+    await page.addInitScript((value) => localStorage.setItem('ileri.theme', value), theme);
+    for (const path of [
+      '/',
+      '/achievements',
+      '/my-learning',
+      '/catalog',
+      '/courses/course-1',
+      '/study-plan',
+      '/profile',
+      '/learn/enrollment-1',
+    ]) {
+      await page.goto(path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const issues = await textContrastIssues(page);
+      if (issues.length) report[`${theme} ${path}`] = issues;
+      if (path === '/' || path === '/achievements')
+        await page.screenshot({
+          path: `test-results/theme-${theme}${path.replace(/\//g, '-') || '-'}.png`,
+          fullPage: true,
+          animations: 'disabled',
+        });
+    }
+  }
+  writeFileSync('test-results/contrast-report.json', JSON.stringify(report, null, 2));
+  expect(report).toEqual({});
 });

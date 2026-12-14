@@ -38,17 +38,35 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(ex.getMessage()));
     }
 
+    /** Messages written for users; default templates may be in the server's language. */
+    private static String userMessage(MethodArgumentNotValidException ex) {
+        var messages = new java.util.TreeSet<String>();
+        ex.getBindingResult().getAllErrors().forEach(error -> {
+            try {
+                var violation = error.unwrap(jakarta.validation.ConstraintViolation.class);
+                if (!violation.getMessageTemplate().startsWith("{") && error.getDefaultMessage() != null)
+                    messages.add(error.getDefaultMessage());
+            } catch (IllegalArgumentException ignored) {
+                // Not a bean validation error: keep the generic message.
+            }
+        });
+        return messages.isEmpty() ? "Validasyon hatası" : String.join(" ", messages);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleValidation(
             MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getAllErrors().forEach(error -> {
-            String field = ((FieldError) error).getField();
-            errors.put(field, error.getDefaultMessage());
+            String field = error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName();
+            errors.put(field, error.getDefaultMessage() == null ? "Geçersiz değer" : error.getDefaultMessage());
         });
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Map<String, String>>builder()
-                        .success(false).message("Validasyon hatası").data(errors).build());
+                        .success(false)
+                        // Show the field messages themselves; the client displays this text.
+                        .message(userMessage(ex))
+                        .data(errors).build());
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)

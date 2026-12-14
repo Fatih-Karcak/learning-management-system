@@ -254,3 +254,63 @@ export interface Workspace {
   };
   checklist: string[];
 }
+
+export interface StudyDay {
+  day: string;
+  minutes: number;
+  lessons: number;
+}
+export type BadgeCode =
+  | 'FIRST_LESSON'
+  | 'STREAK_3'
+  | 'HOURS_1'
+  | 'LESSONS_10'
+  | 'FIRST_COURSE'
+  | 'STREAK_7'
+  | 'HOURS_10'
+  | 'LESSONS_50'
+  | 'COURSES_5'
+  | 'STREAK_30';
+export interface AchievementBadge {
+  code: BadgeCode;
+  metric: 'lessons' | 'streak' | 'minutes' | 'courses';
+  earned: boolean;
+  progress: number;
+  target: number;
+}
+export interface AchievementSummary {
+  today: string;
+  weekStart: string;
+  week: StudyDay[];
+  weekMinutes: number;
+  weekLessons: number;
+  currentStreak: number;
+  longestStreak: number;
+  activeToday: boolean;
+  totals: {
+    lessonsCompleted: number;
+    coursesCompleted: number;
+    totalMinutes: number;
+    longestStreak: number;
+  };
+  badges: AchievementBadge[];
+}
+export interface LeaderboardEntry {
+  rank: number;
+  displayName: string;
+  minutes: number;
+  me: boolean;
+}
+export interface Leaderboard {
+  weekStart: string;
+  visible: boolean;
+  displayName: string | null;
+  myRank: number | null;
+  myMinutes: number;
+  entries: LeaderboardEntry[];
+}
+export interface AccountPreferences {
+  learningEmails: boolean;
+  announcements: boolean;
+  weeklyTargetMinutes: number;
+}

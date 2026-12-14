@@ -42,20 +42,21 @@ public class UserService {
             : findUserById(id);
 
         if (StringUtils.hasText(request.getFirstName())) {
-            user.setFirstName(request.getFirstName());
+            user.setFirstName(request.getFirstName().trim());
         }
         if (StringUtils.hasText(request.getLastName())) {
-            user.setLastName(request.getLastName());
+            user.setLastName(request.getLastName().trim());
         }
         if (request.getBio() != null) {
             user.setBio(request.getBio());
         }
 
-        if (StringUtils.hasText(request.getPhoneNumber())) {
-            user.setPhoneNumber(request.getPhoneNumber());
+        // A sent but empty value clears the optional field; an omitted value leaves it unchanged.
+        if (request.getPhoneNumber() != null) {
+            user.setPhoneNumber(StringUtils.hasText(request.getPhoneNumber()) ? request.getPhoneNumber().trim() : null);
         }
-        if (StringUtils.hasText(request.getAvatarUrl())) {
-            user.setAvatarUrl(request.getAvatarUrl());
+        if (request.getAvatarUrl() != null) {
+            user.setAvatarUrl(StringUtils.hasText(request.getAvatarUrl()) ? request.getAvatarUrl().trim() : null);
         }
 
         // Şifre güncelleme

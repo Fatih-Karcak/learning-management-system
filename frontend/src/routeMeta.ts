@@ -1,64 +1,68 @@
+import { t, type MessageKey } from './i18n';
+
 /**
  * Human-readable names for routes. Used for the browser tab title and the top bar breadcrumb so
  * both stay in sync with the router instead of being hard-coded per page.
  */
-const titles: [RegExp, string][] = [
-  [/^\/$/, 'Genel bakış'],
-  [/^\/catalog/, 'Kursları keşfet'],
-  [/^\/courses\//, 'Kurs detayı'],
-  [/^\/instructors\//, 'Eğitmen'],
-  [/^\/login/, 'Giriş yap'],
-  [/^\/register/, 'Ücretsiz katıl'],
-  [/^\/forgot-password/, 'Parolamı unuttum'],
-  [/^\/reset-password/, 'Yeni parola'],
-  [/^\/verify-email/, 'E-posta doğrulama'],
-  [/^\/certificates/, 'Sertifikalar'],
-  [/^\/my-learning/, 'Öğrenim alanım'],
-  [/^\/learn\//, 'Ders'],
-  [/^\/checkout\//, 'Ödeme'],
-  [/^\/payments/, 'Ödemeler'],
-  [/^\/notifications/, 'Bildirimler'],
-  [/^\/profile/, 'Hesap ayarları'],
-  [/^\/security/, 'Güvenlik ve tercihler'],
-  [/^\/support/, 'Destek'],
-  [/^\/study-plan/, 'Çalışma planım'],
-  [/^\/wishlist/, 'İstek listem'],
-  [/^\/instructor\/new/, 'Yeni kurs'],
-  [/^\/instructor\/.+/, 'Kurs düzenleyici'],
-  [/^\/instructor/, 'Kurslarım'],
-  [/^\/media/, 'Medya kitaplığı'],
-  [/^\/admin\/users/, 'Kullanıcılar'],
-  [/^\/admin\/courses/, 'Kurs onayları'],
-  [/^\/admin\/categories/, 'Kategoriler'],
-  [/^\/admin\/enrollments/, 'Kayıtlar'],
-  [/^\/admin\/support/, 'Destek ve şikâyetler'],
-  [/^\/admin\/operations/, 'İşletim ve veri talepleri'],
-  [/^\/admin\/audit/, 'İşlem kayıtları'],
-  [/^\/admin/, 'Yönetici paneli'],
+const titles: [RegExp, MessageKey][] = [
+  [/^\/achievements/, 'route.achievements'],
+  [/^\/$/, 'route.overview'],
+  [/^\/catalog/, 'route.catalog'],
+  [/^\/courses\//, 'route.course'],
+  [/^\/instructors\//, 'route.instructor'],
+  [/^\/login/, 'route.login'],
+  [/^\/register/, 'route.register'],
+  [/^\/forgot-password/, 'route.forgotPassword'],
+  [/^\/reset-password/, 'route.resetPassword'],
+  [/^\/verify-email/, 'route.verifyEmail'],
+  [/^\/certificates/, 'route.certificates'],
+  [/^\/my-learning/, 'route.myLearning'],
+  [/^\/learn\//, 'route.lesson'],
+  [/^\/checkout\//, 'route.checkout'],
+  [/^\/payments/, 'route.payments'],
+  [/^\/notifications/, 'route.notifications'],
+  [/^\/profile/, 'route.profile'],
+  [/^\/security/, 'route.security'],
+  [/^\/support/, 'route.support'],
+  [/^\/study-plan/, 'route.studyPlan'],
+  [/^\/wishlist/, 'route.wishlist'],
+  [/^\/instructor\/new/, 'route.newCourse'],
+  [/^\/instructor\/.+/, 'route.courseEditor'],
+  [/^\/instructor/, 'route.myCourses'],
+  [/^\/media/, 'route.media'],
+  [/^\/admin\/users/, 'route.adminUsers'],
+  [/^\/admin\/courses/, 'route.adminCourses'],
+  [/^\/admin\/categories/, 'route.adminCategories'],
+  [/^\/admin\/enrollments/, 'route.adminEnrollments'],
+  [/^\/admin\/support/, 'route.adminSupport'],
+  [/^\/admin\/operations/, 'route.adminOperations'],
+  [/^\/admin\/audit/, 'route.adminAudit'],
+  [/^\/admin/, 'route.admin'],
 ];
 
 export function titleFor(pathname: string) {
-  return titles.find(([pattern]) => pattern.test(pathname))?.[1] ?? 'Sayfa bulunamadı';
+  return t(titles.find(([pattern]) => pattern.test(pathname))?.[1] ?? 'route.notFound');
 }
 
 /** Area shown in the top bar: which part of the product the user is currently in. */
 export function breadcrumbFor(pathname: string) {
-  if (/^\/(instructor|media)(\/|$)/.test(pathname)) return 'Eğitmen stüdyosu';
-  if (/^\/admin(\/|$)/.test(pathname)) return 'Yönetim';
-  if (/^\/(payments|notifications|profile|security|support)(\/|$)/.test(pathname)) return 'Hesabım';
+  if (/^\/(instructor|media)(\/|$)/.test(pathname)) return t('area.studio');
+  if (/^\/admin(\/|$)/.test(pathname)) return t('area.admin');
+  if (/^\/(payments|notifications|profile|security|support)(\/|$)/.test(pathname))
+    return t('area.account');
   return titleFor(pathname);
 }
 
 export type AdminScope = 'FULL' | 'MODERATION' | 'SUPPORT';
-const adminPages: { to: string; label: string; scopes: AdminScope[] }[] = [
-  { to: '/admin', label: 'Genel durum', scopes: ['FULL'] },
-  { to: '/admin/courses', label: 'Kurs onayları', scopes: ['FULL', 'MODERATION'] },
-  { to: '/admin/users', label: 'Kullanıcılar', scopes: ['FULL'] },
-  { to: '/admin/enrollments', label: 'Kayıtlar', scopes: ['FULL', 'SUPPORT'] },
-  { to: '/admin/categories', label: 'Kategoriler', scopes: ['FULL', 'MODERATION'] },
-  { to: '/admin/support', label: 'Destek ve şikâyetler', scopes: ['FULL', 'SUPPORT'] },
-  { to: '/admin/operations', label: 'İşletim ve veri talepleri', scopes: ['FULL', 'SUPPORT'] },
-  { to: '/admin/audit', label: 'İşlem kayıtları', scopes: ['FULL'] },
+const adminPages: { to: string; label: MessageKey; scopes: AdminScope[] }[] = [
+  { to: '/admin', label: 'route.adminOverview', scopes: ['FULL'] },
+  { to: '/admin/courses', label: 'route.adminCourses', scopes: ['FULL', 'MODERATION'] },
+  { to: '/admin/users', label: 'route.adminUsers', scopes: ['FULL'] },
+  { to: '/admin/enrollments', label: 'route.adminEnrollments', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/categories', label: 'route.adminCategories', scopes: ['FULL', 'MODERATION'] },
+  { to: '/admin/support', label: 'route.adminSupport', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/operations', label: 'route.adminOperations', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/audit', label: 'route.adminAudit', scopes: ['FULL'] },
 ];
 
 /**
@@ -66,5 +70,7 @@ const adminPages: { to: string; label: string; scopes: AdminScope[] }[] = [
  * admin tabs both read this list so they cannot drift apart.
  */
 export function adminLinksFor(scope: AdminScope = 'FULL') {
-  return adminPages.filter((page) => page.scopes.includes(scope));
+  return adminPages
+    .filter((page) => page.scopes.includes(scope))
+    .map((page) => ({ to: page.to, label: t(page.label) }));
 }

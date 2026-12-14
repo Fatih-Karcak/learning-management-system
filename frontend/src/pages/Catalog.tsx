@@ -6,7 +6,7 @@ import {
   ArrowUpRight,
   Award,
   CalendarDays,
-  Clock,
+  CheckCheck,
   Compass,
   Play,
   Search,
@@ -17,6 +17,7 @@ import { byRecentActivity } from '../learning';
 import { api, date, levels } from '../api';
 import type { Category, Course, Enrollment, Page } from '../types';
 import { CourseCard, Empty, ErrorBox, Loading, PageTitle, Pagination } from '../ui';
+import { WeeklyProgress } from '../WeeklyProgress';
 
 export function InstructorCourses() {
   const { instructorId } = useParams();
@@ -104,12 +105,7 @@ function StudentDashboard() {
   });
   const plan = useQuery({
     queryKey: ['study-plan'],
-    queryFn: () =>
-      api<{ weekMinutes: number; tasks: PlanTask[] }>('/enrollments/learning/dashboard'),
-  });
-  const prefs = useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => api<{ weeklyTargetMinutes: number }>('/users/me/preferences'),
+    queryFn: () => api<{ tasks: PlanTask[] }>('/enrollments/learning/dashboard'),
   });
   const items = enrollments.data?.content || [];
   const active = items.filter((e) => e.status === 'ACTIVE').sort(byRecentActivity);
@@ -117,8 +113,6 @@ function StudentDashboard() {
   const [current, ...others] = active;
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = (plan.data?.tasks || []).filter((t) => !t.done).slice(0, 5);
-  const target = prefs.data?.weeklyTargetMinutes || 60;
-  const minutes = Math.round(plan.data?.weekMinutes || 0);
   return (
     <>
       <PageTitle
@@ -195,21 +189,18 @@ function StudentDashboard() {
               <p>Tamamlanan kurs ve sertifika</p>
             </div>
           </Link>
-          <Link className="stat-card" to="/study-plan">
+          <Link className="stat-card" to="/my-learning">
             <span className="stat-icon">
-              <Clock size={21} />
+              <CheckCheck size={21} />
             </span>
             <div>
-              <strong>
-                {plan.data ? minutes : '—'}
-                <small> / {target} dk</small>
-              </strong>
-              <p>Bu haftaki video çalışman</p>
-              <progress max={target} value={Math.min(minutes, target)} aria-hidden="true" />
+              <strong>{items.reduce((n, e) => n + (e.completedLessons || 0), 0)}</strong>
+              <p>Tamamlanan ders</p>
             </div>
           </Link>
         </div>
       )}
+      {!!items.length && <WeeklyProgress />}
       {!!items.length && (
         <div className="dashboard-columns">
           <section className="panel">

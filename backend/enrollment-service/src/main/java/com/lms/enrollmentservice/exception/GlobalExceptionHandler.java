@@ -45,12 +45,23 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleValidation(
             MethodArgumentNotValidException ex) {
 
+        // Field messages are shown to the user, so name what is wrong instead of a generic text.
+        var messages = new java.util.TreeSet<String>();
+        ex.getBindingResult().getAllErrors().forEach(error -> {
+            // Only messages written for users; default templates may be in the server's language.
+            if (error.getDefaultMessage() != null && isCustomMessage(error)) messages.add(error.getDefaultMessage());
+        });
         return ResponseEntity.badRequest()
-                .body(
-                        ApiResponse.error(
-                                "İstek alanları geçersiz"
-                        )
-                );
+                .body(ApiResponse.error(messages.isEmpty() ? "İstek alanları geçersiz" : String.join(" ", messages)));
+    }
+
+    private static boolean isCustomMessage(org.springframework.validation.ObjectError error) {
+        try {
+            var violation = error.unwrap(jakarta.validation.ConstraintViolation.class);
+            return !violation.getMessageTemplate().startsWith("{");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)

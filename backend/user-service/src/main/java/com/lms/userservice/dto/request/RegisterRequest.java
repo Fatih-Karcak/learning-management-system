@@ -10,13 +10,16 @@ import lombok.Data;
 public class RegisterRequest {
 
     @NotBlank(message = "Ad boş olamaz")
+    @Size(max = 100, message = "Ad en fazla 100 karakter olabilir")
     private String firstName;
 
     @NotBlank(message = "Soyad boş olamaz")
+    @Size(max = 100, message = "Soyad en fazla 100 karakter olabilir")
     private String lastName;
 
     @Email(message = "Geçerli bir e-posta girin")
     @NotBlank(message = "E-posta boş olamaz")
+    @Size(max = 255, message = "E-posta en fazla 255 karakter olabilir")
     private String email;
 
     @Size(min = 12, max = 72, message = "Şifre 12–72 karakter olmalı")

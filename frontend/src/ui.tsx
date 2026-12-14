@@ -12,17 +12,18 @@ import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, Check, LoaderCircle, X } 
 import { Link } from 'react-router-dom';
 import { money, levels, safeUrl, statusLabels } from './api';
 import type { Course } from './types';
+import { t } from './i18n';
 
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
     <div className="notice error" role="alert">
       <AlertCircle size={19} />
       <div>
-        <strong>İşlem tamamlanamadı</strong>
-        <p>{error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.'}</p>
+        <strong>{t('common.errorTitle')}</strong>
+        <p>{error instanceof Error ? error.message : t('common.unexpectedError')}</p>
         {retry && (
           <button className="text-button" type="button" onClick={retry}>
-            Tekrar dene
+            {t('common.retry')}
           </button>
         )}
       </div>
@@ -32,7 +33,7 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
 export function Loading() {
   return (
     <div className="loading" role="status">
-      <LoaderCircle className="spin" size={24} /> Yükleniyor…
+      <LoaderCircle className="spin" size={24} /> {t('common.loading')}
     </div>
   );
 }
@@ -128,9 +129,9 @@ export function Pagination({
 }) {
   if (pages < 2) return null;
   return (
-    <nav className="pagination" aria-label="Sayfalar">
+    <nav className="pagination" aria-label={t('common.pages')}>
       <button className="button secondary" disabled={page === 0} onClick={() => onChange(page - 1)}>
-        <ArrowLeft size={16} /> Önceki
+        <ArrowLeft size={16} /> {t('common.previous')}
       </button>
       <span>
         {page + 1} / {pages}
@@ -140,7 +141,7 @@ export function Pagination({
         disabled={page + 1 >= pages}
         onClick={() => onChange(page + 1)}
       >
-        Sonraki <ArrowRight size={16} />
+        {t('common.next')} <ArrowRight size={16} />
       </button>
     </nav>
   );
@@ -171,7 +172,7 @@ export function Cover({
 }
 export function priceLabel(course: Pick<Course, 'price' | 'discountPrice'>) {
   const price = course.discountPrice ?? course.price;
-  return price === 0 ? 'Ücretsiz' : money(price);
+  return price === 0 ? t('common.free') : money(price);
 }
 export function CourseCard({ course }: { course: Course }) {
   return (
@@ -179,7 +180,7 @@ export function CourseCard({ course }: { course: Course }) {
       <Cover course={course} />
       <div className="course-card-body">
         <div className="card-meta">
-          <span>{course.categoryName || 'Genel'}</span>
+          <span>{course.categoryName || t('common.general')}</span>
           <span>{levels[course.level]}</span>
         </div>
         <h3>{course.title}</h3>
@@ -188,13 +189,16 @@ export function CourseCard({ course }: { course: Course }) {
           {course.totalReviews ? (
             <span
               className="rating"
-              aria-label={`5 üzerinden ${(course.averageRating || 0).toFixed(1)} puan, ${course.totalReviews} değerlendirme`}
+              aria-label={t('common.ratingLabel', {
+                rating: (course.averageRating || 0).toFixed(1),
+                count: course.totalReviews,
+              })}
             >
               ★ <b>{(course.averageRating || 0).toFixed(1)}</b>
               <small>({course.totalReviews})</small>
             </span>
           ) : (
-            <span className="muted">Henüz değerlendirilmedi</span>
+            <span className="muted">{t('common.notRated')}</span>
           )}
           <strong>{priceLabel(course)}</strong>
         </div>
@@ -230,7 +234,7 @@ export function Submit({ busy, children }: { busy: boolean; children: ReactNode 
   return (
     <button className="button primary" type="submit" disabled={busy}>
       {busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}{' '}
-      {busy ? 'İşleniyor…' : children}
+      {busy ? t('common.processing') : children}
     </button>
   );
 }

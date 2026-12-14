@@ -169,4 +169,36 @@ class GatewaySecurityTest {
             new String(response.getContentAsByteArray(), StandardCharsets.UTF_8).contains("Çok fazla istek")
         );
     }
+
+    @Test
+    void rejectsNonCanonicalPathsBeforeAuthorizationDecisions() throws Exception {
+        UUID id = UUID.randomUUID();
+        validToken(id);
+        for (String path : new String[] {
+            "/api/v1/courses/x/../admin/pending",
+            "/api/v1/courses/./admin",
+            "/api/v1/courses/%2e%2e/internal/courses/1",
+            "/api/v1/courses/x%2F..%2Fadmin",
+            "/api/v1//internal/users/1",
+            "/api/v1/courses;jsessionid=1/admin",
+            "/api/v1/courses/..",
+        }) {
+            var request = new MockHttpServletRequest("GET", path);
+            request.addHeader("Authorization", "Bearer valid");
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            assertEquals(400, response.getStatus(), path);
+            assertNull(chain.getRequest(), path);
+        }
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void canonicalPathsStillPass() {
+        assertTrue(GatewayAuthFilter.isCanonicalPath("/api/v1/courses/abc/lessons"));
+        assertTrue(GatewayAuthFilter.isCanonicalPath("/api/v1/enrollments/certificates/verify/ABC123"));
+        assertTrue(GatewayAuthFilter.isCanonicalPath("/api/v1/media/file.v2.mp4"));
+        assertFalse(GatewayAuthFilter.isCanonicalPath("relative"));
+    }
 }

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, body, date } from '../api';
 import { useAuth } from '../auth';
 import { ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
+import { t } from '../i18n';
 interface Preferences {
   learningEmails: boolean;
   announcements: boolean;
@@ -160,7 +161,9 @@ export default function Security() {
               const f = new FormData(e.currentTarget);
               change.mutate(
                 { path: '/users/me/mfa', method: 'DELETE', data: { code: f.get('code') } },
-                { onSuccess: signOut },
+                {
+                  onSuccess: () => signOut(t('auth.notice.mfaDisabled')),
+                },
               );
             }}
           >
@@ -235,7 +238,12 @@ export default function Security() {
         <button
           className="text-button danger"
           onClick={() =>
-            change.mutate({ path: '/users/me/sessions', method: 'DELETE' }, { onSuccess: signOut })
+            change.mutate(
+              { path: '/users/me/sessions', method: 'DELETE' },
+              {
+                onSuccess: () => signOut(t('auth.notice.sessionsEnded')),
+              },
+            )
           }
         >
           Tüm oturumları kapat
@@ -278,7 +286,9 @@ export default function Security() {
             )
               change.mutate(
                 { path: '/users/me/erasure', data: { password: f.get('password') } },
-                { onSuccess: signOut },
+                {
+                  onSuccess: () => signOut(t('auth.notice.erasureRequested')),
+                },
               );
           }}
         >
