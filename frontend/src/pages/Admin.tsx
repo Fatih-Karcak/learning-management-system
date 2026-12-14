@@ -17,36 +17,20 @@ import {
   Success,
 } from '../ui';
 import { CourseStudents } from './LearningFeatures';
+import { adminLinksFor } from '../routeMeta';
 import CourseWorkspace from './Workspace';
 
 export function AdminNavigation() {
   const scope = useAuth().session?.user.adminScope || 'FULL';
+  const links = adminLinksFor(scope);
+  if (links.length < 2) return null;
   return (
-    <nav className="feature-tabs" aria-label="Yönetim menüsü">
-      {[
-        ['/admin', 'Genel durum'],
-        ['/admin/users', 'Kullanıcılar'],
-        ['/admin/courses', 'Kurs onayları'],
-        ['/admin/categories', 'Kategoriler'],
-        ['/admin/enrollments', 'Kayıtlar'],
-        ['/admin/audit', 'İşlem kayıtları'],
-        ['/admin/support', 'Destek ve şikâyetler'],
-        ['/admin/operations', 'İşletim ve veri talepleri'],
-      ]
-        .filter(
-          ([to]) =>
-            scope === 'FULL' ||
-            (scope === 'MODERATION'
-              ? to === '/admin/courses' || to === '/admin/categories'
-              : to === '/admin/support' ||
-                to === '/admin/operations' ||
-                to === '/admin/enrollments'),
-        )
-        .map(([to, label]) => (
-          <NavLink end={to === '/admin'} key={to} to={to} className="button secondary small">
-            {label}
-          </NavLink>
-        ))}
+    <nav className="feature-tabs admin-tabs" aria-label="Yönetim sayfaları">
+      {links.map(({ to, label }) => (
+        <NavLink end={to === '/admin'} key={to} to={to} className="button secondary small">
+          {label}
+        </NavLink>
+      ))}
     </nav>
   );
 }

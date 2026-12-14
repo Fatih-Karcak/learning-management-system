@@ -421,12 +421,15 @@ export function LessonNotes({
   sectionId,
   position,
   onSeek,
+  timestamped = true,
 }: {
   enrollmentId: string;
   lessonId: string;
   sectionId: string;
   position: number;
   onSeek: (position: number) => void;
+  /** Video lessons attach the current playback time to new notes. */
+  timestamped?: boolean;
 }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState<LessonNote>();
@@ -459,8 +462,9 @@ export function LessonNotes({
     <section className="feature-section">
       <h3>Kişisel ders notlarım</h3>
       <p className="muted">
-        Notlarını yalnızca sen görebilirsin. Yeni not konumu: {Math.floor(position / 60)}:
-        {String(Math.floor(position) % 60).padStart(2, '0')}
+        Notlarını yalnızca sen görebilirsin.
+        {timestamped &&
+          ` Yeni not videonun ${Math.floor(position / 60)}:${String(Math.floor(position) % 60).padStart(2, '0')} anına eklenir.`}
       </p>
       <form
         key={editing?.id || String(save.isSuccess)}

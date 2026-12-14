@@ -6,7 +6,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ClipboardCheck,
   Clock,
+  FileText,
+  ListChecks,
   Globe,
   GraduationCap,
   LockKeyhole,
@@ -32,6 +35,13 @@ import {
   Submit,
 } from '../ui';
 import VideoPlayer from '../VideoPlayer';
+
+const lessonTypeIcons = {
+  VIDEO: Play,
+  ARTICLE: FileText,
+  QUIZ: ListChecks,
+  ASSIGNMENT: ClipboardCheck,
+};
 
 export default function CourseDetail() {
   const { courseId } = useParams();
@@ -62,6 +72,15 @@ export default function CourseDetail() {
     queryFn: () => api<boolean>(`/enrollments/course/${courseId}/check`),
     enabled: !!session,
   });
+  // The student's own enrollment record, so the page can link straight into the course player.
+  const mine = useQuery({
+    queryKey: ['enrollments', 'dashboard'],
+    queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
+    enabled: !!session && enrollment.data === true,
+  });
+  const own = mine.data?.content.find(
+    (e) => e.courseId === courseId && ['ACTIVE', 'COMPLETED'].includes(e.status),
+  );
   const review = useMutation({
     mutationFn: (data: unknown) =>
       api(`/reviews/course/${courseId}`, { method: 'POST', body: body(data) }),
@@ -106,7 +125,7 @@ export default function CourseDetail() {
             {c.categoryName} <span>•</span> {levels[c.level]}
           </div>
           <h1 className="detail-title">{c.title}</h1>
-          <WishButton courseId={c.id} />
+          {!enrollment.data && !owner && <WishButton courseId={c.id} />}
           <p className="detail-description">{c.shortDescription}</p>
           {c.targetAudience && (
             <section className="panel">
@@ -115,10 +134,16 @@ export default function CourseDetail() {
             </section>
           )}
           <div className="detail-meta">
-            <span className="rating">
-              <Star size={16} fill="currentColor" /> {(c.averageRating || 0).toFixed(1)}{' '}
-              <small>({c.totalReviews || 0} değerlendirme)</small>
-            </span>
+            {c.totalReviews ? (
+              <span className="rating">
+                <Star size={16} fill="currentColor" /> {(c.averageRating || 0).toFixed(1)}{' '}
+                <small>({c.totalReviews} değerlendirme)</small>
+              </span>
+            ) : (
+              <span>
+                <Star size={16} /> Henüz değerlendirilmedi
+              </span>
+            )}
             <span>
               <Users size={16} /> {c.totalEnrollments || 0} öğrenci
             </span>
@@ -189,10 +214,15 @@ export default function CourseDetail() {
                       className="lesson-row"
                       key={lesson.id}
                       disabled={!lesson.previewAllowed && !owner && !enrollment.data}
-                      onClick={() => setPreview(lesson)}
+                      onClick={() =>
+                        own ? navigate(`/learn/${own.id}?lesson=${lesson.id}`) : setPreview(lesson)
+                      }
                     >
                       {lesson.previewAllowed || owner || enrollment.data ? (
-                        <Play size={15} />
+                        (() => {
+                          const Icon = lessonTypeIcons[lesson.type] || Play;
+                          return <Icon size={15} />;
+                        })()
                       ) : (
                         <LockKeyhole size={15} />
                       )}
@@ -267,29 +297,31 @@ export default function CourseDetail() {
             )}
             {moderate.error && <ErrorBox error={moderate.error} />}
             {remove.error && <ErrorBox error={remove.error} />}{' '}
-            {session?.user.role === 'STUDENT' && enrollment.data && (
-              <form className="panel review-form" onSubmit={addReview}>
-                <h3>Deneyimini paylaş</h3>
-                <Field label="Puanın">
-                  <select name="rating">
-                    {[5, 4, 3, 2, 1].map((n) => (
-                      <option key={n} value={n}>
-                        {n} yıldız
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Yorumun">
-                  <textarea name="comment" maxLength={2000} rows={3} />
-                </Field>
-                {review.error && <ErrorBox error={review.error} />}{' '}
-                {review.isSuccess ? (
-                  <p className="success-text">Yorumun yayınlandı.</p>
-                ) : (
-                  <Submit busy={review.isPending}>Değerlendir</Submit>
-                )}
-              </form>
-            )}
+            {session?.user.role === 'STUDENT' &&
+              enrollment.data &&
+              !reviews.data?.content.some((r) => r.studentId === session.user.id) && (
+                <form className="panel review-form" onSubmit={addReview}>
+                  <h3>Deneyimini paylaş</h3>
+                  <Field label="Puanın">
+                    <select name="rating">
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <option key={n} value={n}>
+                          {n} yıldız
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Yorumun">
+                    <textarea name="comment" maxLength={2000} rows={3} />
+                  </Field>
+                  {review.error && <ErrorBox error={review.error} />}{' '}
+                  {review.isSuccess ? (
+                    <p className="success-text">Yorumun yayınlandı.</p>
+                  ) : (
+                    <Submit busy={review.isPending}>Değerlendir</Submit>
+                  )}
+                </form>
+              )}
           </section>
         </div>
         <aside className="purchase-card panel">
@@ -306,9 +338,29 @@ export default function CourseDetail() {
             ) : enrollment.error ? (
               <ErrorBox error={enrollment.error} retry={() => void enrollment.refetch()} />
             ) : enrollment.data ? (
-              <Link className="button primary" to="/my-learning">
-                Öğrenim alanına git <ArrowRight size={17} />
-              </Link>
+              <>
+                {own && (
+                  <div className="learning-progress">
+                    <progress
+                      max="100"
+                      value={own.progressPercentage || 0}
+                      aria-label="İlerlemen"
+                    />
+                    <small>
+                      {own.completedLessons} / {own.totalLessons} ders{' '}
+                      <b>%{Math.round(own.progressPercentage || 0)}</b>
+                    </small>
+                  </div>
+                )}
+                <Link className="button primary" to={own ? `/learn/${own.id}` : '/my-learning'}>
+                  {own?.status === 'COMPLETED'
+                    ? 'Kursu gözden geçir'
+                    : own?.completedLessons
+                      ? 'Kursa devam et'
+                      : 'Kursa başla'}{' '}
+                  <ArrowRight size={17} />
+                </Link>
+              </>
             ) : c.status !== 'PUBLISHED' ? (
               <p className="notice">Bu kurs yeni kayıtlara kapalı.</p>
             ) : price === 0 && session ? (
@@ -343,7 +395,7 @@ export default function CourseDetail() {
                 <Check size={18} /> İlerleme takibi ve sertifika
               </span>
             </div>
-            <Badge value={c.status} />
+            {owner && <Badge value={c.status} />}
             {c.previewVideoUrl && (
               <button className="text-button" onClick={() => setShowTrailer(true)}>
                 <Play size={15} /> Tanıtım videosunu izle

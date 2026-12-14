@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Copy, FileVideo, Image, Plus, Trash2, Upload } from 'lucide-react';
-import { api, body, levels, money, safeUrl } from '../api';
+import { api, body, levels, safeUrl } from '../api';
 import type { Category, Course, Media, Page } from '../types';
 import VideoPlayer from '../VideoPlayer';
 import CourseWorkspace from './Workspace';
@@ -19,6 +19,7 @@ import {
   Modal,
   PageTitle,
   Pagination,
+  priceLabel,
   Submit,
   Success,
 } from '../ui';
@@ -27,14 +28,33 @@ export function Instructor() {
   const [page, setPage] = useState(0);
   const courses = useQuery({
     queryKey: ['own-courses', page],
-    queryFn: () => api<Page<Course>>(`/courses/mine?page=${page}&size=9&sort=createdAt,desc`),
+    queryFn: () => api<Page<Course>>(`/courses/mine?page=${page}&size=100&sort=createdAt,desc`),
   });
+  const all = courses.data?.content || [];
+  const published = all.filter((c) => c.status === 'PUBLISHED');
+  const students = all.reduce((n, c) => n + (c.totalEnrollments || 0), 0);
+  const rated = published.filter((c) => c.totalReviews);
+  const groups = [
+    {
+      title: 'Düzeltme istenen',
+      hint: 'Yönetici geri bildirimini okuyup taslağı güncelle ve yeniden gönder.',
+      list: all.filter(
+        (c) => c.status !== 'PENDING_REVIEW' && c.reviewFeedback && c.status !== 'PUBLISHED',
+      ),
+    },
+    {
+      title: 'Taslaklar',
+      list: all.filter((c) => c.status === 'DRAFT' && !c.reviewFeedback),
+    },
+    { title: 'İncelemede', list: all.filter((c) => c.status === 'PENDING_REVIEW') },
+    { title: 'Yayında', list: published },
+    { title: 'Arşiv', list: all.filter((c) => c.status === 'ARCHIVED') },
+  ].filter((g) => g.list.length);
   return (
     <>
       <PageTitle
-        eyebrow="BİLDİKLERİN DEĞERLİ"
         title="Eğitmen stüdyosu"
-        description="Bilgini paylaş, birinin yolculuğuna ilham ol."
+        description="Kurslarını hazırla, yayınla ve öğrencilerini takip et."
       >
         <TemplateLauncher />
         <Link className="button primary" to="/instructor/new">
@@ -46,32 +66,72 @@ export function Instructor() {
         <Loading />
       ) : courses.error ? (
         <ErrorBox error={courses.error} retry={() => void courses.refetch()} />
-      ) : courses.data?.content.length ? (
+      ) : all.length ? (
         <>
-          <div className="course-grid">
-            {courses.data.content.map((c) => (
-              <article className="course-card" key={c.id}>
-                <Cover course={c} />
-                <div className="course-card-body">
-                  <Badge value={c.status} />
-                  <h3>{c.title}</h3>
-                  <div className="card-bottom">
-                    <span>{c.totalEnrollments || 0} öğrenci</span>
-                    <strong>{money(c.discountPrice ?? c.price)}</strong>
-                  </div>
-                  <Link className="button secondary" to={`/instructor/${c.id}`}>
-                    Kursu düzenle <ArrowRight size={16} />
-                  </Link>
+          <div className="stats-grid">
+            {[
+              ['Yayındaki kurs', published.length],
+              ['Toplam öğrenci', students],
+              ['İncelemede', all.filter((c) => c.status === 'PENDING_REVIEW').length],
+              [
+                'Ortalama puan',
+                rated.length
+                  ? (rated.reduce((n, c) => n + (c.averageRating || 0), 0) / rated.length).toFixed(
+                      1,
+                    )
+                  : '—',
+              ],
+            ].map(([label, value]) => (
+              <div className="stat-card plain" key={label}>
+                <div>
+                  <strong>{value}</strong>
+                  <p>{label}</p>
                 </div>
-              </article>
+              </div>
             ))}
           </div>
+          {groups.map((group) => (
+            <section key={group.title} className="learning-group">
+              <h2 className="group-title">
+                {group.title} <span>{group.list.length}</span>
+              </h2>
+              {group.hint && <p className="muted">{group.hint}</p>}
+              <div className="course-grid">
+                {group.list.map((c) => (
+                  <article className="course-card" key={c.id}>
+                    <Cover course={c} />
+                    <div className="course-card-body">
+                      <Badge value={c.status} />
+                      <h3>{c.title}</h3>
+                      {c.reviewFeedback && c.status !== 'PUBLISHED' && (
+                        <p className="feedback-snippet">“{c.reviewFeedback}”</p>
+                      )}
+                      <div className="card-bottom">
+                        <span>{c.totalEnrollments || 0} öğrenci</span>
+                        <strong>{priceLabel(c)}</strong>
+                      </div>
+                      <div className="card-actions">
+                        <Link className="button secondary" to={`/instructor/${c.id}`}>
+                          Düzenle <ArrowRight size={16} />
+                        </Link>
+                        {c.status === 'PUBLISHED' && (
+                          <Link className="button secondary" to={`/courses/${c.id}`}>
+                            Kurs sayfası
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ))}
           <Pagination page={page} pages={courses.data.totalPages} onChange={setPage} />
         </>
       ) : (
         <Empty
-          title="İlk kursunun hikâyesi burada başlasın."
-          text="Taslağını oluştur, derslerini ekle ve hazır olduğunda yayınla."
+          title="İlk kursunu oluştur"
+          text="Bir taslak oluştur, bölüm ve derslerini ekle, hazır olduğunda incelemeye gönder. Onaylanınca öğrenciler kursu katalogda görür."
         >
           <Link className="button primary" to="/instructor/new">
             <Plus size={17} /> Kurs oluştur

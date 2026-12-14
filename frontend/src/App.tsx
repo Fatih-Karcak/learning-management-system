@@ -3,6 +3,11 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import {
   ArrowUpRight,
   Award,
+  ClipboardCheck,
+  History,
+  Tags,
+  Users,
+  type LucideIcon,
   Bell,
   BookOpen,
   CalendarDays,
@@ -20,15 +25,14 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  Sprout,
   Upload,
   X,
 } from 'lucide-react';
 import { useAuth } from './auth';
 import { roleLabels } from './api';
-import { breadcrumbFor, titleFor } from './routeMeta';
+import { adminLinksFor, breadcrumbFor, titleFor } from './routeMeta';
 import { Avatar, Empty, ErrorBox, Loading } from './ui';
-import type { Role } from './types';
+import type { Role, User } from './types';
 import { AuthPage, VerifyEmail, RecoverPassword } from './pages/Auth';
 import { Catalog, Dashboard, InstructorCourses } from './pages/Catalog';
 const CourseDetail = lazy(() => import('./pages/CourseDetail'));
@@ -118,6 +122,85 @@ function Guard({ roles }: { roles?: Role[] }) {
     );
   return <Outlet />;
 }
+type NavGroup = {
+  label: string;
+  name: string;
+  links: { to: string; label: string; icon: LucideIcon }[];
+};
+const adminIcons: Record<string, LucideIcon> = {
+  '/admin': LayoutDashboard,
+  '/admin/courses': ClipboardCheck,
+  '/admin/users': Users,
+  '/admin/enrollments': BookOpen,
+  '/admin/categories': Tags,
+  '/admin/support': LifeBuoy,
+  '/admin/operations': Settings,
+  '/admin/audit': History,
+};
+/**
+ * Sidebar groups for the signed-in role. Each role sees its own work first: administrators their
+ * moderation queues, instructors their studio, students their learning. Pages that do not apply to
+ * a role (for example a study plan for an administrator) are not shown.
+ */
+function navigationFor(user?: User): NavGroup[] {
+  const discover = { to: '/catalog', label: 'Kursları keşfet', icon: Compass };
+  if (!user)
+    return [
+      {
+        label: 'KEŞFET',
+        name: 'Ana menü',
+        links: [discover, { to: '/certificates', label: 'Sertifika doğrula', icon: Award }],
+      },
+    ];
+  const account: NavGroup = {
+    label: 'HESABIM',
+    name: 'Hesap menüsü',
+    links: [
+      { to: '/notifications', label: 'Bildirimler', icon: Bell },
+      { to: '/profile', label: 'Hesap ayarları', icon: Settings },
+      { to: '/security', label: 'Güvenlik ve tercihler', icon: Shield },
+      { to: '/payments', label: 'Ödemeler', icon: CreditCard },
+      { to: '/support', label: 'Destek', icon: LifeBuoy },
+    ],
+  };
+  const studio: NavGroup = {
+    label: 'EĞİTMEN STÜDYOSU',
+    name: 'Eğitmen menüsü',
+    links: [
+      { to: '/instructor', label: 'Kurslarım', icon: PanelTop },
+      { to: '/media', label: 'Medya kitaplığı', icon: Upload },
+    ],
+  };
+  if (user.role === 'ADMIN')
+    return [
+      {
+        label: 'YÖNETİM',
+        name: 'Yönetim menüsü',
+        links: adminLinksFor(user.adminScope).map((l) => ({
+          ...l,
+          icon: adminIcons[l.to] || ShieldCheck,
+        })),
+      },
+      ...(user.adminScope !== 'SUPPORT' ? [studio] : []),
+      { label: 'PLATFORM', name: 'Ana menü', links: [discover] },
+      account,
+    ];
+  const learning: NavGroup = {
+    label: user.role === 'INSTRUCTOR' ? 'ÖĞRENME' : 'ÖĞRENME YOLCULUĞUN',
+    name: 'Ana menü',
+    links: [
+      ...(user.role === 'STUDENT'
+        ? [{ to: '/', label: 'Genel bakış', icon: LayoutDashboard }]
+        : []),
+      { to: '/my-learning', label: 'Öğrenim alanım', icon: BookOpen },
+      { to: '/study-plan', label: 'Çalışma planım', icon: CalendarDays },
+      discover,
+      { to: '/wishlist', label: 'İstek listem', icon: Heart },
+      { to: '/certificates', label: 'Sertifikalar', icon: Award },
+    ],
+  };
+  return user.role === 'INSTRUCTOR' ? [studio, learning, account] : [learning, account];
+}
 function Layout() {
   const { session, signOut } = useAuth();
   const [open, setOpen] = useState(false);
@@ -128,20 +211,7 @@ function Layout() {
     document.title = `${titleFor(location.pathname)} · İleri Akademi`;
   }, [location.pathname]);
   const user = session?.user;
-  const teacher =
-    user?.role === 'INSTRUCTOR' || (user?.role === 'ADMIN' && user.adminScope !== 'SUPPORT');
-  const links = [
-    ...(user
-      ? [
-          { to: '/', label: 'Genel bakış', icon: LayoutDashboard },
-          { to: '/my-learning', label: 'Öğrenim alanım', icon: BookOpen },
-          { to: '/study-plan', label: 'Çalışma planım', icon: CalendarDays },
-          { to: '/wishlist', label: 'İstek listem', icon: Heart },
-        ]
-      : []),
-    { to: '/catalog', label: 'Kursları keşfet', icon: Compass },
-    { to: '/certificates', label: 'Sertifikalar', icon: Award },
-  ];
+  const groups = navigationFor(user);
   return (
     <div className="app-shell">
       {open && (
@@ -158,87 +228,25 @@ function Layout() {
           </span>
           ileri<span className="brand-dot">.</span>
         </Link>
-        {user?.role === 'ADMIN' && (
-          <>
-            <div className="sidebar-label">YÖNETİM</div>
-            <nav aria-label="Yönetim menüsü">
-              <NavLink className="nav-link" to="/admin">
-                <ShieldCheck size={20} />
-                Yönetici paneli
-              </NavLink>
+        {groups.map((group) => (
+          <div key={group.label}>
+            <div className="sidebar-label">{group.label}</div>
+            <nav aria-label={group.name}>
+              {group.links.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  end={to === '/' || to === '/admin' || to === '/instructor'}
+                  key={to}
+                  to={to}
+                  className="nav-link"
+                >
+                  <Icon size={20} />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
             </nav>
-          </>
-        )}
-        <div className="sidebar-label">ÖĞRENME YOLCULUĞUN</div>
-        <nav aria-label="Ana menü">
-          {links.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              end={to === '/'}
-              key={to}
-              to={to}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <Icon size={20} />
-              <span>{label}</span>
-              {to === '/catalog' && <span className="nav-new">KEŞFET</span>}
-            </NavLink>
-          ))}
-        </nav>
-        {teacher && (
-          <>
-            <div className="sidebar-label">EĞİTMEN STÜDYOSU</div>
-            <nav aria-label="Eğitmen menüsü">
-              <NavLink className="nav-link" to="/instructor">
-                <PanelTop size={20} />
-                Kurslarım
-              </NavLink>
-              <NavLink className="nav-link" to="/media">
-                <Upload size={20} />
-                Medya kitaplığı
-              </NavLink>
-            </nav>
-          </>
-        )}
-        {user && (
-          <>
-            <div className="sidebar-label">HESABIM</div>
-            <nav aria-label="Hesap menüsü">
-              <NavLink className="nav-link" to="/payments">
-                <CreditCard size={20} />
-                Ödemeler
-              </NavLink>
-              <NavLink className="nav-link" to="/notifications">
-                <Bell size={20} />
-                Bildirimler
-              </NavLink>
-              <NavLink className="nav-link" to="/profile">
-                <Settings size={20} />
-                Hesap ayarları
-              </NavLink>
-              <NavLink className="nav-link" to="/security">
-                <Shield size={20} />
-                Güvenlik ve tercihler
-              </NavLink>
-              <NavLink className="nav-link" to="/support">
-                <LifeBuoy size={20} />
-                Destek
-              </NavLink>
-            </nav>
-          </>
-        )}
-        <div className="sidebar-bottom">
-          <div className="sidebar-note">
-            <Sprout size={26} />
-            <strong>
-              Küçük adımlar.
-              <br />
-              Büyük değişimler.
-            </strong>
-            <p>Bugün kendine yeni bir şey kat.</p>
-            <Link to="/catalog">
-              Öğrenmeye başla <ArrowUpRight size={16} />
-            </Link>
           </div>
+        ))}
+        <div className="sidebar-bottom">
           <div className="sidebar-footer">
             İleri Akademi <span>© {new Date().getFullYear()}</span>
           </div>

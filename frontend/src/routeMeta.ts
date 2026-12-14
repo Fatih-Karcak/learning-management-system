@@ -48,3 +48,23 @@ export function breadcrumbFor(pathname: string) {
   if (/^\/(payments|notifications|profile|security|support)(\/|$)/.test(pathname)) return 'Hesabım';
   return titleFor(pathname);
 }
+
+export type AdminScope = 'FULL' | 'MODERATION' | 'SUPPORT';
+const adminPages: { to: string; label: string; scopes: AdminScope[] }[] = [
+  { to: '/admin', label: 'Genel durum', scopes: ['FULL'] },
+  { to: '/admin/courses', label: 'Kurs onayları', scopes: ['FULL', 'MODERATION'] },
+  { to: '/admin/users', label: 'Kullanıcılar', scopes: ['FULL'] },
+  { to: '/admin/enrollments', label: 'Kayıtlar', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/categories', label: 'Kategoriler', scopes: ['FULL', 'MODERATION'] },
+  { to: '/admin/support', label: 'Destek ve şikâyetler', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/operations', label: 'İşletim ve veri talepleri', scopes: ['FULL', 'SUPPORT'] },
+  { to: '/admin/audit', label: 'İşlem kayıtları', scopes: ['FULL'] },
+];
+
+/**
+ * Administration pages an administrator can open with their scope. The sidebar and the in-page
+ * admin tabs both read this list so they cannot drift apart.
+ */
+export function adminLinksFor(scope: AdminScope = 'FULL') {
+  return adminPages.filter((page) => page.scopes.includes(scope));
+}

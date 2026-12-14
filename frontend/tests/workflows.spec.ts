@@ -474,7 +474,7 @@ test('public catalog search, category selection, detail and preview work', async
   await mockApi(page);
   await page.goto('/catalog');
   await expect(page.getByRole('heading', { name: 'Sırada ne öğrenmek var?' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Kurs ara' }).fill('Tasarım');
+  await page.getByRole('searchbox', { name: 'Kurs ara' }).fill('Tasarım');
   await page.getByRole('button', { name: 'Ara', exact: true }).click();
   await expect(page).toHaveURL(/q=Tasar/);
   await page.getByLabel('Kategori', { exact: true }).selectOption('3');
@@ -513,13 +513,13 @@ test('article completion sends the real section and video has no manual completi
   });
   await page.goto('/learn/enrollment-1');
   await expect(page.getByRole('heading', { name: 'Tasarım nedir?', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Okudum, tamamla' }).click();
+  await page.getByRole('button', { name: 'Tamamla ve sonraki derse geç' }).click();
   await expect.poll(() => request).toEqual({ sectionId: 'section-1', completed: true });
-  await page.getByRole('button', { name: 'Sonraki ders' }).click();
+  // Completing an article moves the student straight on to the next lesson.
   await expect(
     page.getByRole('heading', { name: 'Birlikte keşfedelim', exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Okudum, tamamla' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /tamamla/i })).toHaveCount(0);
 });
 test('profile updates omit blank password changes', async ({ page }) => {
   await session(page);
@@ -852,6 +852,7 @@ test('students can save personal notes and ask lesson questions', async ({ page 
       positionSeconds: 0,
       content: 'Önemli bir nokta',
     });
+  await page.getByRole('tab', { name: 'Soru-cevap' }).click();
   await page.getByText('Yeni soru sor', { exact: true }).click();
   await page.getByLabel('Soru başlığı').fill('Bir örnek daha?');
   await page.getByLabel('Sorunun ayrıntısı').fill('Açıklayabilir misiniz?');

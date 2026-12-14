@@ -17,7 +17,9 @@ test('real backend: register instructor, add lesson and submit for administrator
   await page.getByLabel('Şifre', { exact: true }).fill(`Local-${suffix}-Test!`);
   await page.getByLabel('Nasıl katılmak istersin?').selectOption('INSTRUCTOR');
   await page.getByRole('button', { name: 'Hesabımı oluştur' }).click();
-  await expect(page.getByRole('heading', { name: /Merhaba, Tarayıcı/ })).toBeVisible();
+  // Instructors land in their studio, where creating the first course is the next step.
+  await expect(page).toHaveURL('/instructor');
+  await expect(page.getByRole('heading', { name: 'İlk kursunu oluştur' })).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Eğitmen menüsü' })
     .getByRole('link', { name: 'Kurslarım', exact: true })
@@ -61,7 +63,7 @@ test('real backend: register instructor, add lesson and submit for administrator
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Çıkış yap' }).click();
   await page.goto('/catalog');
-  await page.getByRole('textbox', { name: 'Kurs ara' }).fill(suffix);
+  await page.getByRole('searchbox', { name: 'Kurs ara' }).fill(suffix);
   await page.getByRole('button', { name: 'Ara', exact: true }).click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
 });

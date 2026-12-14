@@ -113,7 +113,7 @@ export function PageTitle({
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
-      {children}
+      {children && <div className="page-actions">{children}</div>}
     </div>
   );
 }
@@ -163,11 +163,15 @@ export function Cover({
           <span className="cover-orbit" />
           <span className="cover-shape" />
           <BookOpen size={44} strokeWidth={1.2} />
-          <span className="cover-label">{course.categoryName || 'Yeni bir bakış açısı'}</span>
+          {course.categoryName && <span className="cover-label">{course.categoryName}</span>}
         </>
       )}
     </div>
   );
+}
+export function priceLabel(course: Pick<Course, 'price' | 'discountPrice'>) {
+  const price = course.discountPrice ?? course.price;
+  return price === 0 ? 'Ücretsiz' : money(price);
 }
 export function CourseCard({ course }: { course: Course }) {
   return (
@@ -181,15 +185,18 @@ export function CourseCard({ course }: { course: Course }) {
         <h3>{course.title}</h3>
         <p className="instructor">{course.instructorName}</p>
         <div className="card-bottom">
-          <span className="rating">
-            ★ <b>{(course.averageRating || 0).toFixed(1)}</b>
-            <small>({course.totalReviews || 0})</small>
-          </span>
-          <strong>
-            {(course.discountPrice ?? course.price) === 0
-              ? 'Ücretsiz'
-              : money(course.discountPrice ?? course.price)}
-          </strong>
+          {course.totalReviews ? (
+            <span
+              className="rating"
+              aria-label={`5 üzerinden ${(course.averageRating || 0).toFixed(1)} puan, ${course.totalReviews} değerlendirme`}
+            >
+              ★ <b>{(course.averageRating || 0).toFixed(1)}</b>
+              <small>({course.totalReviews})</small>
+            </span>
+          ) : (
+            <span className="muted">Henüz değerlendirilmedi</span>
+          )}
+          <strong>{priceLabel(course)}</strong>
         </div>
       </div>
     </Link>

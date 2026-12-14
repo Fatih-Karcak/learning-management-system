@@ -5,16 +5,16 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
-  BookOpen,
-  CheckCheck,
+  CalendarDays,
+  Clock,
   Compass,
   Play,
   Search,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../auth';
-import { api, levels } from '../api';
+import { byRecentActivity } from '../learning';
+import { api, date, levels } from '../api';
 import type { Category, Course, Enrollment, Page } from '../types';
 import { CourseCard, Empty, ErrorBox, Loading, PageTitle, Pagination } from '../ui';
 
@@ -56,183 +56,266 @@ export function InstructorCourses() {
 }
 export function Dashboard() {
   const { session } = useAuth();
-  return session?.user.role === 'ADMIN' ? <Navigate to="/admin" replace /> : <LearningDashboard />;
+  if (session?.user.role === 'ADMIN') return <Navigate to="/admin" replace />;
+  if (session?.user.role === 'INSTRUCTOR') return <Navigate to="/instructor" replace />;
+  return session ? <StudentDashboard /> : <Welcome />;
 }
-function LearningDashboard() {
-  const { session } = useAuth();
-  const courses = useQuery({
-    queryKey: ['popular'],
-    queryFn: () => api<Page<Course>>('/courses/popular?size=3'),
-  });
-  const enrollments = useQuery({
-    queryKey: ['dashboard-enrollments'],
-    queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
-    enabled: !!session,
-  });
-  const items = enrollments.data?.content || [];
-  const active = items.find((e) => e.status === 'ACTIVE');
+
+/** Public landing page for visitors who are not signed in. */
+function Welcome() {
   return (
     <>
-      <PageTitle
-        eyebrow="ÖĞRENMEK İÇİN GÜZEL BİR GÜN"
-        title={session ? `Merhaba, ${session.user.firstName} 👋` : 'Bir sonraki adımın, ileri.'}
-        description="Merak ettiğin konuları keşfet, kendine yeni bir şey kat."
-      >
-        <span className="date-chip">
-          {new Intl.DateTimeFormat('tr-TR', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          }).format(new Date())}
-        </span>
-      </PageTitle>
       <section className="hero">
         <div className="hero-copy">
           <span className="hero-tag">
-            <span /> SENİN GELECEĞİN, SENİN HIZIN
+            <span /> KENDİ HIZINDA ÖĞREN
           </span>
-          <h2>
+          <h1>
             Bugün öğrendiğin,
             <br />
             yarınını <em>değiştirsin.</em>
-          </h2>
+          </h1>
           <p>
-            Hedeflerine bir adım daha yaklaş. Uzmanlardan öğren,
-            <br className="desktop-only" /> öğrendiklerini hayata geçir.
+            Uzman eğitmenlerin kurslarına katıl, ilerlemeni takip et ve tamamladığın kurslar için
+            doğrulanabilir sertifika al.
           </p>
-          <Link className="button lime" to={active ? `/learn/${active.id}` : '/catalog'}>
-            {active ? 'Öğrenmeye devam et' : 'Kursları keşfet'} <ArrowUpRight size={18} />
-          </Link>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="art-book">
-            <BookOpen size={98} strokeWidth={1} />
+          <div className="form-actions">
+            <Link className="button lime" to="/catalog">
+              Kursları keşfet <ArrowUpRight size={18} />
+            </Link>
+            <Link className="button ghost-light" to="/register">
+              Ücretsiz hesap oluştur
+            </Link>
           </div>
-          <span className="art-spark">✦</span>
-          <div className="art-note">
-            <span className="round-icon">
-              <TrendingUp size={20} />
-            </span>
-            <div>
-              <b>Her gün biraz daha iyi</b>
-              <small>Yolculuğuna devam et.</small>
-            </div>
-          </div>
-          <span className="art-dot" />
         </div>
       </section>
-      {session && (
-        <div className="stats-grid">
-          {[
-            {
-              label: 'Kayıtlı olduğun kurs',
-              value: enrollments.data?.totalElements,
-              icon: BookOpen,
-            },
-            {
-              label: 'Tamamlanan kurs',
-              value: enrollments.data
-                ? items.filter((x) => x.status === 'COMPLETED').length
-                : undefined,
-              icon: CheckCheck,
-            },
-            {
-              label: 'Devam eden kurs',
-              value: enrollments.data
-                ? items.filter((x) => x.status === 'ACTIVE').length
-                : undefined,
-              icon: TrendingUp,
-            },
-            {
-              label: 'Sertifikaya hazır kurs',
-              value: enrollments.data
-                ? items.filter((x) => x.status === 'COMPLETED').length
-                : undefined,
-              icon: Award,
-            },
-          ].map(({ label, value, icon: Icon }) => (
-            <div className="stat-card" key={label}>
-              <span className="stat-icon">
-                <Icon size={21} />
-              </span>
-              <div>
-                <strong>{value ?? '—'}</strong>
-                <p>{label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <PopularCourses title="Öne çıkan kurslar" />
+    </>
+  );
+}
+
+type PlanTask = { id: string; title: string; due_date: string; done: boolean };
+
+function StudentDashboard() {
+  const { session } = useAuth();
+  const enrollments = useQuery({
+    queryKey: ['enrollments', 'dashboard'],
+    queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
+  });
+  const plan = useQuery({
+    queryKey: ['study-plan'],
+    queryFn: () =>
+      api<{ weekMinutes: number; tasks: PlanTask[] }>('/enrollments/learning/dashboard'),
+  });
+  const prefs = useQuery({
+    queryKey: ['preferences'],
+    queryFn: () => api<{ weeklyTargetMinutes: number }>('/users/me/preferences'),
+  });
+  const items = enrollments.data?.content || [];
+  const active = items.filter((e) => e.status === 'ACTIVE').sort(byRecentActivity);
+  const completed = items.filter((e) => e.status === 'COMPLETED');
+  const [current, ...others] = active;
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = (plan.data?.tasks || []).filter((t) => !t.done).slice(0, 5);
+  const target = prefs.data?.weeklyTargetMinutes || 60;
+  const minutes = Math.round(plan.data?.weekMinutes || 0);
+  return (
+    <>
+      <PageTitle
+        title={`Merhaba, ${session!.user.firstName}`}
+        description={
+          enrollments.data
+            ? active.length
+              ? `${active.length} kursa devam ediyorsun${completed.length ? `, ${completed.length} kursu tamamladın` : ''}.`
+              : completed.length
+                ? `${completed.length} kursu tamamladın. Sıradaki konunu seçmeye ne dersin?`
+                : 'Öğrenme yolculuğuna ilk kursunu seçerek başla.'
+            : undefined
+        }
+      />
       {enrollments.error && (
         <ErrorBox error={enrollments.error} retry={() => void enrollments.refetch()} />
       )}
-      {active && (
-        <section className="continue-banner">
-          <div className="continue-icon">
-            <Play size={24} />
-          </div>
-          <div>
+      {enrollments.isPending ? (
+        <Loading />
+      ) : current ? (
+        <section className="resume-card" aria-labelledby="resume-title">
+          <div className="resume-copy">
             <span className="eyebrow">KALDIĞIN YERDEN DEVAM ET</span>
-            <h3>{active.courseTitle}</h3>
+            <h2 id="resume-title">{current.courseTitle}</h2>
             <p>
-              {active.completedLessons} / {active.totalLessons} ders tamamlandı
+              {current.instructorName}
+              {current.lastAccessedAt && <> · Son çalışma {relativeDay(current.lastAccessedAt)}</>}
             </p>
+            <div className="resume-progress">
+              <progress
+                max="100"
+                value={current.progressPercentage || 0}
+                aria-label="Kurs ilerlemesi"
+              />
+              <span>
+                <b>%{Math.round(current.progressPercentage || 0)}</b> · {current.completedLessons}/
+                {current.totalLessons} ders
+              </span>
+            </div>
           </div>
-          <div className="continue-progress">
-            <span>%{Math.round(active.progressPercentage || 0)}</span>
-            <progress max="100" value={active.progressPercentage || 0} />
-          </div>
-          <Link className="button secondary" to={`/learn/${active.id}`}>
-            Devam et <ArrowRight size={17} />
+          <Link className="button lime" to={`/learn/${current.id}`}>
+            <Play size={17} /> Devam et
           </Link>
         </section>
-      )}
-      <section>
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">BİR ŞEYLER KEŞFET</span>
-            <h2>Yeni ilgi alanın burada olabilir.</h2>
-          </div>
-          <Link className="inline-link" to="/catalog">
-            Tüm kurslar <ArrowRight size={17} />
-          </Link>
-        </div>
-        {courses.isPending ? (
-          <Loading />
-        ) : courses.error ? (
-          <ErrorBox error={courses.error} retry={() => void courses.refetch()} />
-        ) : courses.data?.content.length ? (
-          <div className="course-grid">
-            {courses.data.content.map((course) => (
-              <CourseCard key={course.id} course={course} />
-            ))}
-          </div>
-        ) : (
+      ) : (
+        !enrollments.error && (
           <Empty
-            title="Yeni bilgiler için yer aç."
-            text="Yayınlanan kurslar burada görünecek. Eğitmensen ilk kursunu paylaşabilirsin."
+            title={completed.length ? 'Tüm kurslarını tamamladın' : 'Henüz bir kursa katılmadın'}
+            text="Katalogdan ilgini çeken bir kurs seç; ilerlemen ve sıradaki dersin burada görünecek."
           >
-            <Link
-              className="button secondary"
-              to={session && session.user.role !== 'STUDENT' ? '/instructor/new' : '/catalog'}
-            >
-              <Compass size={17} />{' '}
-              {session && session.user.role !== 'STUDENT' ? 'Kurs oluştur' : 'Kataloğa göz at'}
+            <Link className="button primary" to="/catalog">
+              <Compass size={17} /> Kursları keşfet
             </Link>
           </Empty>
-        )}
-      </section>
-      <div className="journey-note">
-        <Sparkles size={24} />
-        <div>
-          <strong>Öğrenmek bir varış noktası değil, yolculuktur.</strong>
-          <p>Bir ders, bir fikir, bir yeni başlangıç.</p>
+        )
+      )}
+      {!!items.length && (
+        <div className="stats-grid three">
+          <Link className="stat-card" to="/my-learning">
+            <span className="stat-icon">
+              <TrendingUp size={21} />
+            </span>
+            <div>
+              <strong>{active.length}</strong>
+              <p>Devam eden kurs</p>
+            </div>
+          </Link>
+          <Link className="stat-card" to="/certificates">
+            <span className="stat-icon">
+              <Award size={21} />
+            </span>
+            <div>
+              <strong>{completed.length}</strong>
+              <p>Tamamlanan kurs ve sertifika</p>
+            </div>
+          </Link>
+          <Link className="stat-card" to="/study-plan">
+            <span className="stat-icon">
+              <Clock size={21} />
+            </span>
+            <div>
+              <strong>
+                {plan.data ? minutes : '—'}
+                <small> / {target} dk</small>
+              </strong>
+              <p>Bu haftaki video çalışman</p>
+              <progress max={target} value={Math.min(minutes, target)} aria-hidden="true" />
+            </div>
+          </Link>
         </div>
-        <span>Bir adım ileri ↗</span>
-      </div>
+      )}
+      {!!items.length && (
+        <div className="dashboard-columns">
+          <section className="panel">
+            <div className="section-heading compact">
+              <h2>Devam eden kurslar</h2>
+              <Link className="inline-link" to="/my-learning">
+                Tümü <ArrowRight size={16} />
+              </Link>
+            </div>
+            {others.length ? (
+              <ul className="plain-list">
+                {others.slice(0, 4).map((e) => (
+                  <li key={e.id}>
+                    <Link className="progress-row" to={`/learn/${e.id}`}>
+                      <span>
+                        <b>{e.courseTitle}</b>
+                        <small>
+                          {e.completedLessons}/{e.totalLessons} ders
+                        </small>
+                      </span>
+                      <progress max="100" value={e.progressPercentage || 0} aria-hidden="true" />
+                      <span className="progress-value">
+                        %{Math.round(e.progressPercentage || 0)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                {current
+                  ? 'Şu anda yalnızca yukarıdaki kursa devam ediyorsun.'
+                  : 'Devam eden kursun yok.'}
+              </p>
+            )}
+          </section>
+          <section className="panel">
+            <div className="section-heading compact">
+              <h2>Çalışma planın</h2>
+              <Link className="inline-link" to="/study-plan">
+                Planı düzenle <ArrowRight size={16} />
+              </Link>
+            </div>
+            {plan.error ? (
+              <ErrorBox error={plan.error} retry={() => void plan.refetch()} />
+            ) : upcoming.length ? (
+              <ul className="plain-list">
+                {upcoming.map((t) => (
+                  <li key={t.id} className="task-row">
+                    <CalendarDays size={17} />
+                    <span>{t.title}</span>
+                    <small className={t.due_date < today ? 'overdue' : undefined}>
+                      {t.due_date < today ? 'Gecikti · ' : t.due_date === today ? 'Bugün · ' : ''}
+                      {date(t.due_date)}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                Bekleyen çalışma hedefin yok. Düzenli çalışmak için haftana birkaç hedef ekle.
+              </p>
+            )}
+          </section>
+        </div>
+      )}
+      <PopularCourses
+        title="Sıradaki konunu keşfet"
+        exclude={new Set(items.map((e) => e.courseId))}
+      />
     </>
+  );
+}
+
+function relativeDay(value: string) {
+  const days = Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000);
+  return days <= 0 ? 'bugün' : days === 1 ? 'dün' : `${days} gün önce`;
+}
+
+function PopularCourses({ title, exclude }: { title: string; exclude?: Set<string> }) {
+  const courses = useQuery({
+    queryKey: ['popular'],
+    queryFn: () => api<Page<Course>>('/courses/popular?size=9'),
+  });
+  const list = (courses.data?.content || []).filter((c) => !exclude?.has(c.id)).slice(0, 3);
+  if (courses.isSuccess && !list.length) return null;
+  return (
+    <section>
+      <div className="section-heading">
+        <h2>{title}</h2>
+        <Link className="inline-link" to="/catalog">
+          Tüm kurslar <ArrowRight size={17} />
+        </Link>
+      </div>
+      {courses.isPending ? (
+        <Loading />
+      ) : courses.error ? (
+        <ErrorBox error={courses.error} retry={() => void courses.refetch()} />
+      ) : (
+        <div className="course-grid">
+          {list.map((course) => (
+            <CourseCard key={course.id} course={course} />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 export function Catalog() {
@@ -251,6 +334,7 @@ export function Catalog() {
     free = params.get('free') === 'true',
     rating = params.get('rating') || '';
   const advanced = !!(level || language || free || rating || sort === 'rating');
+  const filtered = !!(q || category || level || language || free || rating);
   const endpoint = advanced
     ? `/courses/discover?query=${encodeURIComponent(q)}${category ? `&category=${category}` : ''}${level ? `&level=${level}` : ''}${language ? `&language=${encodeURIComponent(language)}` : ''}${free ? '&free=true' : ''}${rating ? `&rating=${rating}` : ''}&order=${sort}`
     : q
@@ -269,7 +353,8 @@ export function Catalog() {
   });
   function update(key: string, value: string) {
     const next = new URLSearchParams(params);
-    next.set(key, value);
+    if (value) next.set(key, value);
+    else next.delete(key);
     if (key !== 'page') next.delete('page');
 
     setParams(next);
@@ -286,42 +371,35 @@ export function Catalog() {
         description="Yeni bir beceriye, yeni bir bakış açısına yer aç."
       />
       <div className="catalog-toolbar">
-        <form className="search-form" onSubmit={search}>
+        <form className="search-form" onSubmit={search} role="search">
           <Search size={19} />
           <input
             aria-label="Kurs ara"
+            type="search"
             placeholder="Öğrenmek istediğin konuyu ara…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button className="button primary small">Ara</button>
         </form>
-        <select
-          aria-label="Kursları sırala"
-          value={sort}
-          onChange={(e) => update('sort', e.target.value)}
-        >
-          <option value="new">En yeni kurslar</option>
-          <option value="popular">En popüler kurslar</option>
-          <option value="rating">En yüksek puan</option>
-        </select>
-        <select
-          aria-label="Kategori"
-          value={category}
-          onChange={(e) => update('category', e.target.value)}
-        >
-          <option value="">Tüm kategoriler</option>
-          {categories.data?.map((c) => (
-            <option value={c.id} key={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="form-grid">
-        <label>
-          Seviye
-          <select value={level} onChange={(e) => update('level', e.target.value)}>
+        <div className="filter-row">
+          <select
+            aria-label="Kategori"
+            value={category}
+            onChange={(e) => update('category', e.target.value)}
+          >
+            <option value="">Tüm kategoriler</option>
+            {categories.data?.map((c) => (
+              <option value={c.id} key={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Seviye"
+            value={level}
+            onChange={(e) => update('level', e.target.value)}
+          >
             <option value="">Tüm seviyeler</option>
             {Object.entries(levels).map(([key, label]) => (
               <option key={key} value={key}>
@@ -329,42 +407,52 @@ export function Catalog() {
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Dil
-          <select value={language} onChange={(e) => update('language', e.target.value)}>
+          <select
+            aria-label="Dil"
+            value={language}
+            onChange={(e) => update('language', e.target.value)}
+          >
             <option value="">Tüm diller</option>
             <option value="Türkçe">Türkçe</option>
             <option value="English">English</option>
           </select>
-        </label>
-        <label>
-          En az puan
-          <select value={rating} onChange={(e) => update('rating', e.target.value)}>
+          <select
+            aria-label="En az puan"
+            value={rating}
+            onChange={(e) => update('rating', e.target.value)}
+          >
             <option value="">Tüm puanlar</option>
             <option value="4">4 ve üzeri</option>
             <option value="4.5">4,5 ve üzeri</option>
           </select>
-        </label>
-        <label className="checkbox-field">
-          <input
-            type="checkbox"
-            checked={free}
-            onChange={(e) => update('free', String(e.target.checked))}
-          />{' '}
-          Ücretsiz kurslar
-        </label>
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={free}
+              onChange={(e) => update('free', e.target.checked ? 'true' : '')}
+            />
+            Yalnızca ücretsiz
+          </label>
+          <select
+            aria-label="Kursları sırala"
+            value={sort}
+            onChange={(e) => update('sort', e.target.value)}
+          >
+            <option value="new">Sırala: En yeni</option>
+            <option value="popular">Sırala: En popüler</option>
+            <option value="rating">Sırala: En yüksek puan</option>
+          </select>
+        </div>
       </div>
       {categories.error && (
         <ErrorBox error={categories.error} retry={() => void categories.refetch()} />
       )}
-      <div className="results-heading">
+      <div className="results-heading" aria-live="polite">
         <span>
-          {courses.data ? `${courses.data.totalElements} kurs` : 'Kurslar'} {q && `· “${q}”`}
-          {category &&
-            ` · ${categories.data?.find((c) => String(c.id) === category)?.name || 'Seçili kategori'}`}
+          {courses.data ? `${courses.data.totalElements} kurs bulundu` : 'Kurslar'}
+          {q && ` · “${q}”`}
         </span>
-        {(q || category) && (
+        {filtered && (
           <button
             className="text-button"
             onClick={() => {
@@ -397,11 +485,23 @@ export function Catalog() {
         <Empty
           title="Henüz bir kurs bulunamadı"
           text={
-            q || category
-              ? 'Başka bir arama yapabilir veya filtreleri temizleyebilirsin.'
+            filtered
+              ? 'Aramanı genişletmek için bazı filtreleri kaldırmayı dene.'
               : 'Yeni kurslar yayınlandığında burada görebilirsin.'
           }
-        />
+        >
+          {filtered && (
+            <button
+              className="button secondary"
+              onClick={() => {
+                setParams({});
+                setQuery('');
+              }}
+            >
+              Filtreleri temizle
+            </button>
+          )}
+        </Empty>
       )}
     </>
   );

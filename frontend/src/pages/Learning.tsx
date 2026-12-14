@@ -1,4 +1,12 @@
-import { useState, useRef, useEffect, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -7,6 +15,7 @@ import {
   Award,
   CheckCircle2,
   ClipboardCheck,
+  Compass,
   Download,
   FileText,
   ListChecks,
@@ -30,6 +39,7 @@ import {
   Submit,
 } from '../ui';
 import VideoPlayer from '../VideoPlayer';
+import { byRecentActivity, nextLessonId } from '../learning';
 import { LessonBookmarks, LessonMaterials, Announcements } from './Platform';
 import { QuizLesson, AssignmentLesson, LessonNotes, CourseDiscussion } from './LearningFeatures';
 
@@ -43,56 +53,55 @@ const lessonIcons: Record<keyof typeof lessonTypes, LucideIcon> = {
 export function MyLearning() {
   const [page, setPage] = useState(0);
   const items = useQuery({
-    queryKey: ['enrollments', page],
+    queryKey: ['enrollments', 'all', page],
     queryFn: () =>
-      api<Page<Enrollment>>(`/enrollments/my?page=${page}&size=9&sort=enrolledAt,desc`),
+      api<Page<Enrollment>>(`/enrollments/my?page=${page}&size=100&sort=enrolledAt,desc`),
   });
+  const all = items.data?.content || [];
+  const groups = [
+    {
+      title: 'Devam eden kurslar',
+      list: all.filter((e) => e.status === 'ACTIVE').sort(byRecentActivity),
+    },
+    {
+      title: 'Tamamlanan kurslar',
+      list: all
+        .filter((e) => e.status === 'COMPLETED')
+        .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || '')),
+    },
+    {
+      title: 'Erişimi kapalı kayıtlar',
+      list: all.filter((e) => !['ACTIVE', 'COMPLETED'].includes(e.status)),
+    },
+  ].filter((g) => g.list.length);
   return (
     <>
       <PageTitle
-        eyebrow="KENDİNE AYIRDIĞIN ZAMAN"
         title="Öğrenim alanım"
-        description="Küçük adımların, büyük birikimlere dönüşsün."
-      />
+        description="Katıldığın tüm kurslar, ilerlemen ve tamamladıkların."
+      >
+        <Link className="button secondary" to="/catalog">
+          <Compass size={17} /> Yeni kurs bul
+        </Link>
+      </PageTitle>
       {items.isPending ? (
         <Loading />
       ) : items.error ? (
         <ErrorBox error={items.error} retry={() => void items.refetch()} />
-      ) : items.data?.content.length ? (
+      ) : groups.length ? (
         <>
-          <div className="course-grid">
-            {items.data.content.map((e) => (
-              <article className="course-card" key={e.id}>
-                <Cover
-                  course={{
-                    title: e.courseTitle,
-                    thumbnailUrl: e.courseThumbnailUrl,
-                    categoryName: 'Öğrenme yolculuğun',
-                  }}
-                />
-                <div className="course-card-body">
-                  <Badge value={e.status} />
-                  <h3>{e.courseTitle}</h3>
-                  <p className="instructor">{e.instructorName}</p>
-                  <div className="learning-progress">
-                    <progress max="100" value={e.progressPercentage || 0} />
-                    <small>
-                      {e.completedLessons} / {e.totalLessons} ders{' '}
-                      <b>%{Math.round(e.progressPercentage || 0)}</b>
-                    </small>
-                  </div>
-                  {['ACTIVE', 'COMPLETED'].includes(e.status) ? (
-                    <Link className="button secondary" to={`/learn/${e.id}`}>
-                      {e.status === 'COMPLETED' ? 'Kursu tekrar görüntüle' : 'Devam et'}{' '}
-                      <ArrowRight size={16} />
-                    </Link>
-                  ) : (
-                    <p className="muted">Bu kayda şu anda erişilemiyor.</p>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
+          {groups.map((group) => (
+            <section key={group.title} className="learning-group">
+              <h2 className="group-title">
+                {group.title} <span>{group.list.length}</span>
+              </h2>
+              <div className="course-grid">
+                {group.list.map((e) => (
+                  <EnrollmentCard key={e.id} enrollment={e} />
+                ))}
+              </div>
+            </section>
+          ))}
           <Pagination page={page} pages={items.data.totalPages} onChange={setPage} />
         </>
       ) : (
@@ -106,6 +115,53 @@ export function MyLearning() {
         </Empty>
       )}
     </>
+  );
+}
+function EnrollmentCard({ enrollment: e }: { enrollment: Enrollment }) {
+  const open = ['ACTIVE', 'COMPLETED'].includes(e.status);
+  return (
+    <article className="course-card">
+      <Cover
+        course={{ title: e.courseTitle, thumbnailUrl: e.courseThumbnailUrl, categoryName: '' }}
+      />
+      <div className="course-card-body">
+        <Badge value={e.status} />
+        <h3>{e.courseTitle}</h3>
+        <p className="instructor">{e.instructorName}</p>
+        <div className="learning-progress">
+          <progress max="100" value={e.progressPercentage || 0} aria-label="Kurs ilerlemesi" />
+          <small>
+            {e.completedLessons} / {e.totalLessons} ders{' '}
+            <b>%{Math.round(e.progressPercentage || 0)}</b>
+          </small>
+        </div>
+        {open ? (
+          <div className="card-actions">
+            <Link
+              className={`button ${e.status === 'ACTIVE' ? 'primary' : 'secondary'}`}
+              to={`/learn/${e.id}`}
+            >
+              {e.status === 'COMPLETED'
+                ? 'Kursu gözden geçir'
+                : e.completedLessons
+                  ? 'Devam et'
+                  : 'Başla'}{' '}
+              <ArrowRight size={16} />
+            </Link>
+            {e.status === 'COMPLETED' && (
+              <Link className="button secondary" to={`/certificates?enrollment=${e.id}`}>
+                <Award size={16} /> Sertifika
+              </Link>
+            )}
+          </div>
+        ) : (
+          <p className="muted">
+            Bu kayda şu anda erişilemiyor. Ayrıntılar için <Link to="/payments">ödemelerini</Link>{' '}
+            veya <Link to="/support">destek</Link> sayfasını kontrol et.
+          </p>
+        )}
+      </div>
+    </article>
   );
 }
 export function Learning() {
@@ -135,15 +191,14 @@ export function Learning() {
     course.data?.sections?.flatMap((s) =>
       (s.lessons || []).map((l) => ({ ...l, sectionId: s.id, sectionTitle: s.title })),
     ) || [];
-  const recent = progress.data
-    ?.filter((p) => p.status === 'IN_PROGRESS')
-    .sort((a, b) => (b.lastWatchedAt || '').localeCompare(a.lastWatchedAt || ''))[0];
-  const nextLesson =
-    lessons.find((l) => l.id === recent?.lessonId) ||
-    lessons.find(
-      (l) => !progress.data?.some((p) => p.lessonId === l.id && p.status === 'COMPLETED'),
-    ) ||
-    lessons[0];
+  const nextLesson = lessons.find(
+    (l) =>
+      l.id ===
+      nextLessonId(
+        lessons.map((x) => x.id),
+        progress.data || [],
+      ),
+  );
   const lesson = lessons.find((l) => l.id === params.get('lesson')) || nextLesson;
   useEffect(() => {
     if (!params.get('lesson') && lesson && course.data && progress.data)
@@ -190,7 +245,12 @@ export function Learning() {
         method: 'PUT',
         body: body({ sectionId, watchedSeconds, completed }),
       }),
-    onSuccess: refreshProgress,
+    onSuccess: (_saved, input) => {
+      refreshProgress();
+      const index = lessons.findIndex((l) => l.id === input.lessonId);
+      if (input.completed && index >= 0 && index + 1 < lessons.length)
+        openLesson(lessons[index + 1].id);
+    },
   });
   if (enrollment.error || course.error || progress.error)
     return (
@@ -221,7 +281,7 @@ export function Learning() {
       <Link className="back-link" to="/my-learning">
         <ArrowLeft size={16} /> Öğrenim alanım
       </Link>
-      <PageTitle eyebrow="HER DERS YENİ BİR ADIM" title={e.courseTitle}>
+      <PageTitle title={e.courseTitle} description={`Eğitmen: ${e.instructorName}`}>
         <div className="course-completion">
           <strong>%{Math.round(e.progressPercentage || 0)}</strong>
           <span>
@@ -230,6 +290,16 @@ export function Learning() {
           <progress value={e.progressPercentage || 0} max="100" />
         </div>
       </PageTitle>
+      {e.status === 'COMPLETED' && (
+        <div className="notice success" role="status">
+          <Award size={19} />
+          <span>
+            Bu kursu tamamladın.{' '}
+            <Link to={`/certificates?enrollment=${e.id}`}>Sertifikanı görüntüle</Link> veya{' '}
+            <Link to={`/courses/${e.courseId}`}>kursu değerlendir</Link>.
+          </span>
+        </div>
+      )}
       <div className="learning-layout">
         <section className="lesson-content panel" ref={lessonTop}>
           {lesson ? (
@@ -322,7 +392,10 @@ export function Learning() {
                       })
                     }
                   >
-                    Okudum, tamamla <CheckCircle2 size={17} />
+                    {lessonIndex + 1 < lessons.length
+                      ? 'Tamamla ve sonraki derse geç'
+                      : 'Okudum, tamamla'}{' '}
+                    <CheckCircle2 size={17} />
                   </button>
                 ) : (
                   <p className="muted">
@@ -344,7 +417,7 @@ export function Learning() {
                   )}
                   {lessonIndex + 1 < lessons.length && (
                     <button
-                      className="button secondary"
+                      className={`button ${current?.status === 'COMPLETED' ? 'primary' : 'secondary'}`}
                       onClick={() => openLesson(lessons[lessonIndex + 1].id)}
                     >
                       Sonraki ders <ArrowRight size={16} />
@@ -352,28 +425,56 @@ export function Learning() {
                   )}
                 </div>
               </div>
-              <LessonMaterials courseId={e.courseId} lessonId={lesson.id} />
-              <LessonBookmarks
-                enrollmentId={e.id}
-                lessonId={lesson.id}
-                sectionId={lesson.sectionId}
-                position={lesson.type === 'VIDEO' ? position : 0}
-                onSeek={(seconds) => setSeekTo({ seconds, nonce: Date.now() })}
-              />
-              <LessonNotes
-                key={`notes-${lesson.id}`}
-                enrollmentId={e.id}
-                lessonId={lesson.id}
-                sectionId={lesson.sectionId}
-                position={lesson.videoUrl ? position : 0}
-                onSeek={(seconds) => setSeekTo({ seconds, nonce: Date.now() })}
-              />
-              <Announcements courseId={e.courseId} />
-              <CourseDiscussion
-                key={`discussion-${lesson.id}`}
-                courseId={e.courseId}
-                lessonId={lesson.id}
-                instructorId={course.data?.instructorId}
+              <LessonTools
+                key={`tools-${lesson.id}`}
+                tabs={[
+                  {
+                    id: 'notes',
+                    label: 'Notlarım',
+                    content: (
+                      <>
+                        {lesson.type === 'VIDEO' && lesson.videoUrl && (
+                          <LessonBookmarks
+                            enrollmentId={e.id}
+                            lessonId={lesson.id}
+                            sectionId={lesson.sectionId}
+                            position={position}
+                            onSeek={(seconds) => setSeekTo({ seconds, nonce: Date.now() })}
+                          />
+                        )}
+                        <LessonNotes
+                          enrollmentId={e.id}
+                          lessonId={lesson.id}
+                          sectionId={lesson.sectionId}
+                          position={lesson.videoUrl ? position : 0}
+                          timestamped={!!lesson.videoUrl}
+                          onSeek={(seconds) => setSeekTo({ seconds, nonce: Date.now() })}
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    id: 'resources',
+                    label: 'Kaynaklar',
+                    content: <LessonMaterials courseId={e.courseId} lessonId={lesson.id} />,
+                  },
+                  {
+                    id: 'questions',
+                    label: 'Soru-cevap',
+                    content: (
+                      <CourseDiscussion
+                        courseId={e.courseId}
+                        lessonId={lesson.id}
+                        instructorId={course.data?.instructorId}
+                      />
+                    ),
+                  },
+                  {
+                    id: 'announcements',
+                    label: 'Duyurular',
+                    content: <Announcements courseId={e.courseId} />,
+                  },
+                ]}
               />
             </>
           ) : (
@@ -384,7 +485,18 @@ export function Learning() {
           <h3>Kurs içeriği</h3>
           {course.data?.sections?.map((section) => (
             <div className="lesson-group" key={section.id}>
-              <h4>{section.title}</h4>
+              <h4>
+                {section.title}
+                <small>
+                  {
+                    (section.lessons || []).filter(
+                      (l) =>
+                        progress.data?.find((p) => p.lessonId === l.id)?.status === 'COMPLETED',
+                    ).length
+                  }
+                  /{section.lessons?.length || 0}
+                </small>
+              </h4>
               {section.lessons?.map((l) => {
                 const done =
                   progress.data?.find((p) => p.lessonId === l.id)?.status === 'COMPLETED';
@@ -409,14 +521,58 @@ export function Learning() {
               })}
             </div>
           ))}
-          {e.status === 'COMPLETED' && (
-            <Link className="button primary" to={`/certificates?enrollment=${e.id}`}>
-              <Award size={17} /> Sertifikamı görüntüle
-            </Link>
-          )}
         </aside>
       </div>
     </>
+  );
+}
+type LessonTool = { id: string; label: string; content: ReactNode };
+/**
+ * Secondary lesson tools in tabs, so the lesson itself stays the focus of the page instead of
+ * being followed by a long stack of forms.
+ */
+function LessonTools({ tabs }: { tabs: LessonTool[] }) {
+  const [selected, setSelected] = useState(tabs[0].id);
+  const id = useId();
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!delta) return;
+    const next = tabs[(index + delta + tabs.length) % tabs.length];
+    setSelected(next.id);
+    document.getElementById(`${id}-${next.id}-tab`)?.focus();
+  };
+  return (
+    <div className="lesson-tools">
+      <div className="tab-list" role="tablist" aria-label="Ders araçları">
+        {tabs.map((tab, index) => (
+          <button
+            key={tab.id}
+            id={`${id}-${tab.id}-tab`}
+            role="tab"
+            type="button"
+            aria-selected={selected === tab.id}
+            aria-controls={`${id}-${tab.id}`}
+            tabIndex={selected === tab.id ? 0 : -1}
+            onClick={() => setSelected(tab.id)}
+            onKeyDown={(event) => move(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {tabs.map((tab) => (
+        <div
+          key={tab.id}
+          id={`${id}-${tab.id}`}
+          role="tabpanel"
+          aria-labelledby={`${id}-${tab.id}-tab`}
+          className="tab-panel"
+          hidden={selected !== tab.id}
+        >
+          {selected === tab.id && tab.content}
+        </div>
+      ))}
+    </div>
   );
 }
 function CertificateCard({ enrollmentId }: { enrollmentId: string }) {

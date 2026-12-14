@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breadcrumbFor, titleFor } from './routeMeta';
+import { adminLinksFor, breadcrumbFor, titleFor } from './routeMeta';
 
 describe('route meta', () => {
   it('names nested routes before their parents', () => {
@@ -15,5 +15,24 @@ describe('route meta', () => {
     expect(breadcrumbFor('/admin/audit')).toBe('Yönetim');
     expect(breadcrumbFor('/security')).toBe('Hesabım');
     expect(breadcrumbFor('/catalog')).toBe('Kursları keşfet');
+  });
+});
+
+describe('adminLinksFor', () => {
+  it('limits moderators to course review pages', () => {
+    expect(adminLinksFor('MODERATION').map((l) => l.to)).toEqual([
+      '/admin/courses',
+      '/admin/categories',
+    ]);
+  });
+  it('gives support staff support, enrollment and operations pages', () => {
+    expect(adminLinksFor('SUPPORT').map((l) => l.to)).toEqual([
+      '/admin/enrollments',
+      '/admin/support',
+      '/admin/operations',
+    ]);
+  });
+  it('gives full administrators every page', () => {
+    expect(adminLinksFor()).toHaveLength(8);
   });
 });
