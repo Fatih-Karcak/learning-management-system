@@ -53,6 +53,45 @@ public class ApiErrorAdvice implements ResponseBodyAdvice<Object> {
         return validation(errors);
     }
 
+    /**
+     * Requests the service has no route or method for are the client's mistake: 404/405/415/400
+     * with a code, not a logged 500.
+     */
+    @ExceptionHandler({
+        org.springframework.web.servlet.resource.NoResourceFoundException.class,
+        org.springframework.web.servlet.NoHandlerFoundException.class,
+        org.springframework.web.HttpRequestMethodNotSupportedException.class,
+        org.springframework.web.HttpMediaTypeNotSupportedException.class,
+        org.springframework.web.bind.MissingServletRequestParameterException.class,
+        org.springframework.web.bind.MissingPathVariableException.class,
+        org.springframework.http.converter.HttpMessageNotReadableException.class,
+    })
+    public ResponseEntity<ApiResponse<Void>> unroutable(Exception ex) {
+        HttpStatus status;
+        String code;
+        String message;
+        if (ex instanceof org.springframework.web.servlet.resource.NoResourceFoundException ||
+            ex instanceof org.springframework.web.servlet.NoHandlerFoundException) {
+            status = HttpStatus.NOT_FOUND;
+            code = "NOT_FOUND";
+            message = "Kaynak bulunamadı";
+        } else if (ex instanceof org.springframework.web.HttpRequestMethodNotSupportedException) {
+            status = HttpStatus.METHOD_NOT_ALLOWED;
+            code = "METHOD_NOT_ALLOWED";
+            message = "Bu işlem bu adreste desteklenmiyor";
+        } else if (ex instanceof org.springframework.web.HttpMediaTypeNotSupportedException) {
+            status = HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            code = "UNSUPPORTED_MEDIA_TYPE";
+            message = "İstek biçimi desteklenmiyor";
+        } else {
+            status = HttpStatus.BAD_REQUEST;
+            code = "BAD_REQUEST";
+            message = "İstek geçersiz";
+        }
+        return ResponseEntity.status(status).body(ApiResponse.<Void>builder()
+            .success(false).message(message).code(code).timestamp(java.time.LocalDateTime.now()).build());
+    }
+
     private ResponseEntity<ApiResponse<Void>> validation(List<? extends ObjectError> errors) {
         var fields = new ArrayList<Map<String, Object>>();
         var messages = new TreeSet<String>();

@@ -70,4 +70,7 @@ export const workflowTr = {
   'media.cancelled': 'Yükleme durduruldu. {n} dosya yüklenmişti.',
   'media.minutes': '{n} dk',
   'media.lessonsLoading': 'Dersler yükleniyor…',
+  'assignment.draftRestored': 'Gönderilmemiş taslağın geri yüklendi. Göndermeden önce kontrol et.',
+  'shell.offline':
+    'İnternet bağlantın yok. Bağlantı gelene kadar kaydetme ve gönderme işlemleri yapılamaz; bağlantı gelince sayfa verileri yenilenir.',
 } satisfies Record<string, string>;

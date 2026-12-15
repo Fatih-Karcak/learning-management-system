@@ -73,4 +73,7 @@ export const workflowEn: Record<keyof typeof workflowTr, string> = {
   'media.cancelled': 'Upload stopped. {n} files had been uploaded.',
   'media.minutes': '{n} min',
   'media.lessonsLoading': 'Loading lessons…',
+  'assignment.draftRestored': 'Your unsent draft was restored. Check it before you submit.',
+  'shell.offline':
+    'You are offline. Saving and submitting will not work until the connection returns; the page refreshes its data when it does.',
 };

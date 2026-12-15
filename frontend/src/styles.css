@@ -4166,3 +4166,11 @@ a.stat-card:hover {
 .course-picker input[type='search'] {
   margin-bottom: 6px;
 }
+/* The inbox is a list inside a panel: keep the panel's inner spacing so actions are not clipped. */
+.panel.inbox-list {
+  padding: 4px 20px;
+}
+.inbox-actions .text-button {
+  min-height: 32px;
+  white-space: nowrap;
+}

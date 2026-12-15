@@ -14,7 +14,17 @@ import type {
   Page,
   RosterRow,
 } from '../types';
-import { Badge, Empty, ErrorBox, Field, Loading, Pagination, Submit, Success } from '../ui';
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Loading,
+  Pagination,
+  Submit,
+  Success,
+  useDraft,
+} from '../ui';
 
 /** "4 min 30 s" style duration in the current language. */
 function formatDuration(seconds: number) {
@@ -215,6 +225,7 @@ export function AssignmentLesson({
   const [uploadError, setUploadError] = useState<unknown>();
   const [uploading, setUploading] = useState(false);
   const client = useQueryClient();
+  const draft = useDraft(`assignment.${lessonId}`);
   const history = useQuery({
     queryKey: ['assignment-history', lessonId],
     queryFn: ({ signal }) =>
@@ -232,6 +243,7 @@ export function AssignmentLesson({
     mutationFn: (data: unknown) =>
       api<AssignmentSubmission>(path, { method: 'POST', body: body(data) }),
     onSuccess: () => {
+      draft.clear();
       void client.invalidateQueries({ queryKey: ['assignment', lessonId] });
       void client.invalidateQueries({ queryKey: ['assignment-history', lessonId] });
       void client.invalidateQueries({ queryKey: ['assessment-plan'] });
@@ -291,13 +303,19 @@ export function AssignmentLesson({
             });
           }}
         >
+          {draft.initial && draft.initial !== s?.content && (
+            <p className="notice" role="status">
+              {t('assignment.draftRestored')}
+            </p>
+          )}
           <Field label={t('assignment.answer')}>
             <textarea
               name="content"
               rows={6}
               required
               maxLength={20000}
-              defaultValue={s?.content}
+              defaultValue={draft.initial ?? s?.content}
+              onChange={(e) => draft.save(e.target.value)}
             />
           </Field>
           {s?.attachmentUrl?.startsWith('/api/v1/media/resources/') && (

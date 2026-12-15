@@ -303,3 +303,37 @@ export function useDebounced<T>(value: T, delay = 300): T {
   }, [value, delay]);
   return settled;
 }
+
+/**
+ * Unsent text kept in this browser (localStorage) so a refresh, a crash or an expired session does
+ * not lose it. Call clear() once the server has accepted the text.
+ */
+export function useDraft(key: string) {
+  const storageKey = `ileri.draft.${key}`;
+  const read = () => {
+    try {
+      return localStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
+  };
+  const [initial] = useState(read);
+  return {
+    initial,
+    save(value: string) {
+      try {
+        if (value.trim()) localStorage.setItem(storageKey, value);
+        else localStorage.removeItem(storageKey);
+      } catch {
+        /* Storage full or disabled: the text is still in the form. */
+      }
+    },
+    clear() {
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {
+        /* Nothing to clear. */
+      }
+    },
+  };
+}

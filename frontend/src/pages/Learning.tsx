@@ -239,7 +239,8 @@ export function Learning() {
   const enrollment = useQuery({
     queryKey: ['enrollment', enrollmentId],
     queryFn: ({ signal }) => api<Enrollment>(`/enrollments/${enrollmentId}`, { signal }),
-    refetchInterval: 15000,
+    // No timed polling: every action on this page refreshes progress itself, and returning to
+    // the tab refetches (saves ~8 requests per minute per learner).
   });
   const course = useQuery({
     queryKey: ['course', enrollment.data?.courseId],
@@ -249,7 +250,6 @@ export function Learning() {
   const progress = useQuery({
     queryKey: ['progress', enrollmentId],
     queryFn: ({ signal }) => api<Progress[]>(`/progress/${enrollmentId}`, { signal }),
-    refetchInterval: 15000,
   });
   const lessons =
     course.data?.sections?.flatMap((s) =>

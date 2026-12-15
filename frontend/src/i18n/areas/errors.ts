@@ -194,4 +194,6 @@ export const errorsTr = {
   'error.EXPORT_TOO_LARGE': 'Dışa aktarma çok büyük; lütfen kurs veya değerlendirme seçin.',
   'error.BATCH_TOO_LARGE': 'En fazla 500 kullanıcı istenebilir.',
   'error.INVALID_TIME_ZONE': 'Geçersiz saat dilimi.',
+  'error.METHOD_NOT_ALLOWED': 'Bu işlem bu adreste desteklenmiyor.',
+  'error.UNSUPPORTED_MEDIA_TYPE': 'İstek biçimi desteklenmiyor.',
 } satisfies Record<string, string>;

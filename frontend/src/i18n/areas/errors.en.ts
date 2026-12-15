@@ -201,4 +201,6 @@ export const errorsEn: Record<keyof typeof errorsTr, string> = {
   'error.EXPORT_TOO_LARGE': 'The export is too large; choose a course or an assessment.',
   'error.BATCH_TOO_LARGE': 'At most 500 users can be requested at once.',
   'error.INVALID_TIME_ZONE': 'Invalid time zone.',
+  'error.METHOD_NOT_ALLOWED': 'This action is not supported here.',
+  'error.UNSUPPORTED_MEDIA_TYPE': 'The request format is not supported.',
 };

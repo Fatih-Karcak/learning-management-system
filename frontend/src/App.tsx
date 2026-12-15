@@ -1,4 +1,12 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -350,6 +358,7 @@ function Layout() {
           </div>
         </header>
         <main id="main" className="page-content">
+          <OfflineNotice />
           {user && !user.emailVerified && (
             <div className="notice warning">{t('shell.verifyEmailNotice')}</div>
           )}
@@ -366,6 +375,28 @@ function Layout() {
           </Link>
         </footer>
       </div>
+    </div>
+  );
+}
+function subscribeOnline(listener: () => void) {
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+/** Says plainly that the connection is gone, instead of letting requests fail one by one. */
+function OfflineNotice() {
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+  if (online) return null;
+  return (
+    <div className="notice warning" role="alert">
+      {t('shell.offline')}
     </div>
   );
 }

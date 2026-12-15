@@ -594,7 +594,9 @@ export function VideoOperations() {
         '/media/operations',
         { signal },
       ),
-    refetchInterval: 15000,
+    // Poll only while a video is still being processed.
+    refetchInterval: (q) =>
+      q.state.data?.some((v) => v.status === 'PROCESSING' || v.status === 'QUEUED') ? 15000 : false,
   });
   const retry = useMutation({
     mutationFn: (id: string) => api(`/media/operations/${id}/retry`, { method: 'POST' }),
