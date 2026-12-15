@@ -198,6 +198,54 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
+/**
+ * Sends a multipart upload with progress reports (fetch cannot report upload progress). Uses the
+ * same token and one refresh on 401 as api(); an abort signal stops the transfer.
+ */
+export function uploadWithProgress<T>(
+  path: string,
+  data: FormData,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const send = () =>
+    new Promise<{ status: number; text: string; retryAfter: string | null }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', apiUrl(path));
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      xhr.onload = () =>
+        resolve({
+          status: xhr.status,
+          text: xhr.responseText,
+          retryAfter: xhr.getResponseHeader('Retry-After'),
+        });
+      xhr.onerror = () => reject(new ApiError(describeError('NETWORK_ERROR', 0), 0));
+      xhr.onabort = () => reject(new DOMException('Upload aborted', 'AbortError'));
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+      xhr.send(data);
+    });
+  return (async () => {
+    let result = await send();
+    if (result.status === 401 && (await refreshAuthentication())) result = await send();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = JSON.parse(result.text);
+    } catch {
+      payload = null;
+    }
+    if (result.status < 200 || result.status >= 300 || payload?.success === false)
+      throw apiErrorFrom(
+        new Response(null, {
+          status: result.status >= 200 && result.status < 600 ? result.status : 500,
+          headers: result.retryAfter ? { 'Retry-After': result.retryAfter } : {},
+        }),
+        payload as Parameters<typeof apiErrorFrom>[1],
+      );
+    onProgress(1);
+    return payload?.data as T;
+  })();
+}
 export const body = (data: unknown) => JSON.stringify(data);
 export const money = (value: number, currency = 'TRY') =>
   new Intl.NumberFormat(intlLocale(), {

@@ -4153,3 +4153,16 @@ a.stat-card:hover {
   gap: 12px;
   align-items: end;
 }
+.upload-progress {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+}
+.upload-progress progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--green);
+}
+.course-picker input[type='search'] {
+  margin-bottom: 6px;
+}

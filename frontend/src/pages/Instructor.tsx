@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -12,9 +12,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { api, body, levels, number, safeUrl } from '../api';
+import { api, body, levels, number, safeUrl, uploadWithProgress } from '../api';
+import { CoursePicker } from '../CoursePicker';
 import { t } from '../i18n';
-import type { Category, Course, Media, Page, QueueSummary } from '../types';
+import type { Category, Course, Media, Page, QueueSummary, Workspace } from '../types';
 import VideoPlayer from '../VideoPlayer';
 import CourseWorkspace from './Workspace';
 import { VideoOperations } from './Platform';
@@ -444,15 +445,26 @@ export function MediaLibrary() {
     refetchInterval: (q) =>
       q.state.data?.content.some((m) => m.status === 'PROCESSING') ? 10000 : false,
   });
-  const courses = useQuery({
-    queryKey: ['media-courses'],
-    queryFn: ({ signal }) => api<Page<Course>>('/courses/mine?size=100', { signal }),
-  });
-  const course = useQuery({
-    queryKey: ['course', selectedCourse],
-    queryFn: ({ signal }) => api<Course>(`/courses/${selectedCourse}`, { signal }),
+  // Lessons come from the editable workspace, not the published course: a video can be attached
+  // to a lesson that has not been published yet, and the attachment is written there anyway.
+  const workspace = useQuery({
+    queryKey: ['workspace', selectedCourse],
+    queryFn: ({ signal }) => api<Workspace>(`/courses/${selectedCourse}/workspace`, { signal }),
     enabled: !!selectedCourse,
   });
+  const [progress, setProgress] = useState<{ name: string; percent: number }>();
+  const transfer = useRef<AbortController | null>(null);
+  // Leaving the page aborts a running upload: ask first instead of losing it silently.
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = t('media.leaveWarning');
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy]);
+  useEffect(() => () => transfer.current?.abort(), []);
   const details = useQuery({
     queryKey: ['media-item', inspect],
     queryFn: ({ signal }) => api<Media>(`/media/${inspect}`, { signal }),
@@ -497,7 +509,14 @@ export function MediaLibrary() {
         const data = new FormData();
         data.set('file', file);
         if (values.get('courseId')) data.set('courseId', String(values.get('courseId')));
-        const uploaded = await api<Media>(`/media/${kind}`, { method: 'POST', body: data });
+        transfer.current = new AbortController();
+        setProgress({ name: file.name, percent: 0 });
+        const uploaded = await uploadWithProgress<Media>(
+          `/media/${kind}`,
+          data,
+          (fraction) => setProgress({ name: file.name, percent: Math.round(fraction * 100) }),
+          transfer.current.signal,
+        );
         uploadedCount++;
         if (kind === 'video' && values.get('lessonId')) {
           const id = String(values.get('lessonId'));
@@ -524,6 +543,10 @@ export function MediaLibrary() {
       setSuccess(t('media.uploaded', { n: uploadedCount }));
       form.reset();
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        setSuccess(t('media.cancelled', { n: uploadedCount }));
+        return;
+      }
       setError(
         new Error(
           `${t('media.partial', { n: uploadedCount, total: files.length })} ${e instanceof Error ? e.message : t('media.uploadFailed')}`,
@@ -531,6 +554,8 @@ export function MediaLibrary() {
       );
     } finally {
       setBusy(false);
+      setProgress(undefined);
+      transfer.current = null;
     }
   }
   async function copy(url?: string) {
@@ -561,27 +586,21 @@ export function MediaLibrary() {
                 <option value="video">{t('media.kindVideo')}</option>
               </select>
             </Field>
-            <Field label={t('media.course')}>
-              <select
-                name="courseId"
-                value={selectedCourse}
-                onChange={(e) => setSelectedCourse(e.target.value)}
-              >
-                <option value="">{t('media.noCourse')}</option>
-                {courses.data?.content.map((c) => (
-                  <option value={c.id} key={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <CoursePicker
+              source="/courses/mine"
+              name="courseId"
+              label={t('media.course')}
+              emptyLabel={t('media.noCourse')}
+              value={selectedCourse}
+              onChange={(id) => setSelectedCourse(id)}
+            />
             <Field
               label={t('media.lesson')}
               hint={kind === 'video' ? t('media.lessonHint') : undefined}
             >
               <select name="lessonId" key={`${selectedCourse}-${kind}`}>
                 <option value="">{t('media.noLesson')}</option>
-                {course.data?.sections
+                {workspace.data?.document.course.sections
                   ?.flatMap((s) => s.lessons || [])
                   .filter((l) => kind !== 'video' || ['VIDEO', 'ARTICLE'].includes(l.type))
                   .map((l) => (
@@ -602,11 +621,28 @@ export function MediaLibrary() {
               />
             </Field>
           </div>
+          {workspace.isFetching && <p className="muted">{t('media.lessonsLoading')}</p>}
           {!!error && <ErrorBox error={error} />}
-          <Submit busy={busy}>{busy ? t('media.uploading') : t('media.upload')}</Submit>
+          {progress && (
+            <div className="upload-progress" role="status">
+              <span>{t('media.progress', { name: progress.name, percent: progress.percent })}</span>
+              <progress max={100} value={progress.percent} aria-label={progress.name} />
+            </div>
+          )}
+          <div className="form-actions">
+            <Submit busy={busy}>{busy ? t('media.uploading') : t('media.upload')}</Submit>
+            {busy && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => transfer.current?.abort()}
+              >
+                {t('media.cancel')}
+              </button>
+            )}
+          </div>
         </form>
-        {courses.error && <ErrorBox error={courses.error} />}{' '}
-        {course.error && <ErrorBox error={course.error} />}
+        {workspace.error && <ErrorBox error={workspace.error} />}
       </section>
       <VideoOperations />
       {success && <Success>{success}</Success>}
@@ -639,7 +675,9 @@ export function MediaLibrary() {
                 <h3>{m.originalFileName}</h3>
                 <p>
                   {(m.sizeBytes / 1024 / 1024).toFixed(1)} MB{' '}
-                  {m.durationSeconds ? ` · ${Math.ceil(m.durationSeconds / 60)} dk` : ''}
+                  {m.durationSeconds
+                    ? ` · ${t('media.minutes', { n: Math.ceil(m.durationSeconds / 60) })}`
+                    : ''}
                 </p>
                 {m.failureReason && <p className="error-text">{m.failureReason}</p>}
                 <div className="form-actions">

@@ -20,6 +20,7 @@ import {
 import { CourseStudents } from './LearningFeatures';
 import { adminLinksFor } from '../routeMeta';
 import CourseWorkspace from './Workspace';
+import { CoursePicker } from '../CoursePicker';
 import { t } from '../i18n';
 
 export function AdminNavigation() {
@@ -346,10 +347,6 @@ export function AdminEnrollments() {
   const [courseId, setCourseId] = useState('');
   const [search, setSearch] = useState('');
   const client = useQueryClient();
-  const courses = useQuery({
-    queryKey: ['admin-course-options'],
-    queryFn: ({ signal }) => api<Page<Course>>('/courses/admin?size=100', { signal }),
-  });
   const studentTerm = useDebounced(search.trim());
   const users = useQuery({
     queryKey: ['admin-student-options', studentTerm],
@@ -371,17 +368,13 @@ export function AdminEnrollments() {
       />
       <AdminNavigation />
       <section className="panel">
-        <Field label={t('admin.enrollCourse')}>
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            <option value="">{t('admin.selectCourse')}</option>
-            {courses.data?.content.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.title} · {c.status}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {courses.error && <ErrorBox error={courses.error} />}
+        <CoursePicker
+          source="/courses/admin"
+          label={t('admin.enrollCourse')}
+          emptyLabel={t('admin.selectCourse')}
+          value={courseId}
+          onChange={setCourseId}
+        />
       </section>
       {courseId && (
         <>
