@@ -140,22 +140,28 @@ public class AssessmentService {
     /** SQL expression for "now" as a UTC wall-clock value, for the legacy TIMESTAMP columns. */
     private static final String UTC_NOW = "(now() at time zone 'utc')";
 
-    /** The open/close window of an assessment lesson: {opensAt, dueAt}, either may be null. */
-    java.time.Instant[] window(UUID lesson) {
+    /**
+     * The open/close window of an assessment lesson for one student: {opensAt, dueAt}, either may
+     * be null. The due date is the student's personal extension when one exists; an extension
+     * can only ever move the deadline later, and it lapses when the course deadline is removed.
+     */
+    java.time.Instant[] window(UUID lesson, UUID student) {
         var rows = jdbc.query(
-            "select opens_at,due_at from assessment_deadlines where lesson_id=?",
+            "select d.opens_at," + AssessmentPlanService.EFFECTIVE_DUE + " due_at from assessment_deadlines d " +
+                "left join deadline_extensions x on x.lesson_id=d.lesson_id and x.student_id=? where d.lesson_id=?",
             (r, i) -> new java.time.Instant[] {
                 AssessmentPlanService.instant(r, "opens_at"),
                 AssessmentPlanService.instant(r, "due_at"),
             },
+            student,
             lesson
         );
         return rows == null || rows.isEmpty() ? new java.time.Instant[] { null, null } : rows.getFirst();
     }
 
     /** Refuses quiz work outside the instructor's window. Enforced here, never only in the UI. */
-    private java.time.Instant requireQuizOpen(UUID lesson) {
-        var window = window(lesson);
+    private java.time.Instant requireQuizOpen(UUID lesson, UUID student) {
+        var window = window(lesson, student);
         var now = java.time.Instant.now();
         if (window[0] != null && now.isBefore(window[0])) throw new IllegalStateException(
             "Bu test henüz açılmadı"
@@ -164,6 +170,16 @@ public class AssessmentService {
             "Bu testin son tarihi geçti"
         );
         return window[1];
+    }
+
+    /** Structured values of a grading notice; nulls are left out. */
+    static Map<String, Object> gradeParams(String lesson, Grade grade) {
+        var params = new LinkedHashMap<String, Object>();
+        params.put("lesson", lesson);
+        params.put("status", grade.status().name());
+        if (grade.score() != null) params.put("score", grade.score());
+        if (grade.feedback() != null && !grade.feedback().isBlank()) params.put("feedback", grade.feedback().trim());
+        return params;
     }
 
     private Lesson require(
@@ -300,7 +316,7 @@ public class AssessmentService {
                 publicQuiz(json.readValue((String) a.get("definition"), Quiz.class))
             );
         }
-        var due = requireQuizOpen(lesson);
+        var due = requireQuizOpen(lesson, user.id());
         var definition = definition(lesson);
         if (definition.maxAttempts() != null) {
             int used = jdbc.queryForObject(
@@ -383,7 +399,7 @@ public class AssessmentService {
                 quiz.questionCount() != null ||
                 quiz.randomize()
             ) throw new IllegalArgumentException("Önce testi başlatın");
-            requireQuizOpen(lessonId);
+            requireQuizOpen(lessonId, user.id());
         }
         if (input.answers().size() != quiz.questions().size()) throw new IllegalArgumentException(
             "Tüm soruları yanıtlayın"
@@ -535,7 +551,7 @@ public class AssessmentService {
         var actual = require(course, lesson, LessonType.ASSIGNMENT, user, false);
         verifyEnrollment(input.enrollmentId(), course, user.id());
         // Late work is accepted and flagged (submitted_at > due_at); early work is not.
-        var window = window(lesson);
+        var window = window(lesson, user.id());
         if (window[0] != null && java.time.Instant.now().isBefore(window[0])) throw new IllegalStateException(
             "Bu ödev henüz teslime açılmadı"
         );
@@ -589,7 +605,8 @@ public class AssessmentService {
                 user.displayName() + " · " + actual.getTitle(),
                 "/instructor/grading?submission=" + saved.id(),
                 "ASSIGNMENT_SUBMITTED",
-                null
+                null,
+                Map.of("student", user.displayName(), "lesson", actual.getTitle())
             )
         );
         return saved;
@@ -690,7 +707,8 @@ public class AssessmentService {
                 (grade.feedback() == null || grade.feedback().isBlank() ? "" : "\n\n" + grade.feedback().trim()),
                 "/learn/" + submission.enrollmentId() + "?lesson=" + lessonId,
                 "ASSIGNMENT_GRADED",
-                null
+                null,
+                gradeParams(lesson.getTitle(), grade)
             )
         );
         return jdbc.queryForObject(

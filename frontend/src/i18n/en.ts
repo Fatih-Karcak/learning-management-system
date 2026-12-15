@@ -1,3 +1,4 @@
+import { workflowEn } from './areas/workflow';
 import { errorsEn } from './areas/errors';
 import { sharedEn } from './areas/shared';
 import { accountEn } from './areas/account';
@@ -325,6 +326,7 @@ export const en: Record<MessageKey, string> = {
   'locale.en': 'English (beta)',
   ...assessmentsEn,
   ...errorsEn,
+  ...workflowEn,
   ...sharedEn,
   ...accountEn,
   ...workspaceEn,

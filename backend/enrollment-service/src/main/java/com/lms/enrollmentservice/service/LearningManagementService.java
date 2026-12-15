@@ -135,15 +135,74 @@ public class LearningManagementService {
             HttpStatus.FORBIDDEN,
             "Kurs öğrencilerine erişim yetkiniz yok"
         );
-        return enrollments.findByCourseId(courseId, pageable).map(e -> {
-            var user = users.getUserById(e.getStudentId());
-            var data = user != null ? user.data() : null;
+        var page = enrollments.findByCourseId(courseId, pageable);
+        // One user-service call per page instead of one per student.
+        var people = people(page.getContent().stream().map(e -> e.getStudentId()).toList());
+        return page.map(e -> {
+            var person = people.get(e.getStudentId());
             return new RosterRow(
                 mapper.toResponse(e),
-                data == null ? "Öğrenci" : data.firstName() + " " + data.lastName(),
-                data == null ? "" : data.email()
+                person == null ? "Öğrenci" : person.name(),
+                person == null || person.email() == null ? "" : person.email()
             );
         });
+    }
+
+    /** Names and e-mails for a page of students; an empty map when user-service is unreachable. */
+    Map<UUID, UserClient.Person> people(List<UUID> ids) {
+        var distinct = ids.stream().distinct().toList();
+        var people = new HashMap<UUID, UserClient.Person>();
+        for (int from = 0; from < distinct.size(); from += 500) try {
+            var result = users.names(distinct.subList(from, Math.min(distinct.size(), from + 500)));
+            if (result != null && result.data() != null) people.putAll(result.data());
+        } catch (RuntimeException e) {
+            // Names are display data: the list still works without them.
+        }
+        return people;
+    }
+
+    /** A student with an active or completed enrollment in a course, for other services. */
+    public record CourseStudent(UUID studentId, UUID enrollmentId, String name) {}
+
+    /**
+     * Active students of a course in student id order, paged by keyset ({@code after}) so a
+     * long-running job can resume from the last id it handled. Names are resolved only on request.
+     */
+    @Transactional(readOnly = true)
+    public List<CourseStudent> courseStudents(UUID courseId, UUID after, int size, boolean withNames) {
+        int limit = Math.max(1, Math.min(500, size));
+        var rows = jdbc.query(
+            "select student_id,id from enrollments where course_id=? and status in('ACTIVE','COMPLETED') " +
+                "and student_id>? order by student_id limit ?",
+            (r, i) -> new UUID[] { r.getObject("student_id", UUID.class), r.getObject("id", UUID.class) },
+            courseId,
+            after == null ? new UUID(0, 0) : after,
+            limit
+        );
+        Map<UUID, UserClient.Person> people = withNames
+            ? people(rows.stream().map(r -> r[0]).toList())
+            : Map.of();
+        return rows
+            .stream()
+            .map(r -> {
+                var person = people.get(r[0]);
+                return new CourseStudent(r[0], r[1], person == null ? null : person.name());
+            })
+            .toList();
+    }
+
+    /** One student of a course with name, or null when they are not actively enrolled. */
+    @Transactional(readOnly = true)
+    public CourseStudent courseStudent(UUID courseId, UUID studentId) {
+        var rows = jdbc.queryForList(
+            "select id from enrollments where course_id=? and student_id=? and status in('ACTIVE','COMPLETED') limit 1",
+            UUID.class,
+            courseId,
+            studentId
+        );
+        if (rows.isEmpty()) return null;
+        var person = people(List.of(studentId)).get(studentId);
+        return new CourseStudent(studentId, rows.getFirst(), person == null ? null : person.name());
     }
 
     @Transactional

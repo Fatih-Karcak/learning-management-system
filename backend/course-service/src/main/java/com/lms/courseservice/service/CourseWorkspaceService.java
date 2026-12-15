@@ -276,7 +276,8 @@ public class CourseWorkspaceService {
                     w.document().course().getTitle(),
                     "/instructor/" + id,
                     "COURSE_PUBLISHED",
-                    null
+                    null,
+                    java.util.Map.of("course", w.document().course().getTitle())
                 )
             );
             jdbc.update(

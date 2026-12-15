@@ -202,6 +202,7 @@ class AssessmentTest {
             jdbc.query(
                 org.mockito.ArgumentMatchers.contains("assessment_deadlines"),
                 org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<java.time.Instant[]>>any(),
+                eq(student.id()),
                 eq(lessonId)
             )
         ).thenReturn(List.<java.time.Instant[]>of(new java.time.Instant[] { opens, due }));
@@ -254,11 +255,11 @@ class AssessmentTest {
     void ungradedAssignmentsAreNeverAveragedAsZero() {
         var waiting = new AssessmentPlanService.AssignmentGrade(
             courseId, "C", enrollmentId, lessonId, "L", "SUBMITTED", null, null,
-            java.time.Instant.now(), null, null, false
+            java.time.Instant.now(), null, null, false, null
         );
         var acceptedWithoutScore = new AssessmentPlanService.AssignmentGrade(
             courseId, "C", enrollmentId, UUID.randomUUID(), "L2", "ACCEPTED", null, "ok",
-            java.time.Instant.now(), java.time.Instant.now(), null, false
+            java.time.Instant.now(), java.time.Instant.now(), null, false, null
         );
         var summary = AssessmentPlanService.summarize(null, null, List.of(), List.of(waiting, acceptedWithoutScore));
         assertNull(summary.assignmentAverage(), "no score yet means no average, not 0");
@@ -267,7 +268,7 @@ class AssessmentTest {
         assertEquals(1, summary.assignmentsAccepted());
         var scored = new AssessmentPlanService.AssignmentGrade(
             courseId, "C", enrollmentId, UUID.randomUUID(), "L3", "ACCEPTED", 80, null,
-            java.time.Instant.now(), java.time.Instant.now(), null, false
+            java.time.Instant.now(), java.time.Instant.now(), null, false, null
         );
         assertEquals(80.0, AssessmentPlanService.summarize(null, null, List.of(), List.of(waiting, scored)).assignmentAverage());
     }

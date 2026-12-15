@@ -36,4 +36,23 @@ public interface EnrollmentClient {
     record LearnableCourse(UUID enrollmentId, UUID courseId) {}
 
     record LearnableCourses(boolean success, java.util.List<LearnableCourse> data) {}
+
+    record CourseStudent(UUID studentId, UUID enrollmentId, String name) {}
+
+    record CourseStudents(boolean success, java.util.List<CourseStudent> data) {}
+
+    record OneStudent(boolean success, CourseStudent data) {}
+
+    /** Active students of a course in id order, after the given id (keyset paging). */
+    @GetExchange("/api/v1/internal/enrollments/course/{courseId}/students")
+    CourseStudents courseStudents(
+        @PathVariable UUID courseId,
+        @RequestParam(required = false) UUID after,
+        @RequestParam int size,
+        @RequestParam boolean names
+    );
+
+    /** The student with name when actively enrolled in the course, otherwise data is null. */
+    @GetExchange("/api/v1/internal/enrollments/course/{courseId}/students/{studentId}")
+    OneStudent courseStudent(@PathVariable UUID courseId, @PathVariable UUID studentId);
 }

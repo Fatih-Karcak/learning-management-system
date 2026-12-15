@@ -4118,3 +4118,38 @@ a.stat-card:hover {
     color: var(--t-5d6b5f);
   }
 }
+
+/* Deadline extensions and grade export */
+.extension-badge {
+  margin-inline-start: 6px;
+  background: var(--lime);
+  color: var(--green);
+}
+.extension-form {
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: end;
+  margin-block: 12px 20px;
+}
+.extension-form .field:has(textarea),
+.extension-form .form-actions,
+.extension-form .error-text,
+.extension-form .notice,
+.extension-form > .text-button {
+  grid-column: 1 / -1;
+}
+.export-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.export-panel .toolbar-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}

@@ -49,6 +49,7 @@ import {
   Submit,
 } from '../ui';
 import { ProtectedDownload } from './LearningFeatures';
+import { ExtensionManager, GradeExport } from './Extensions';
 
 // ------------------------------------------------------------------ shared
 
@@ -73,7 +74,16 @@ export function useCourseDeadlines(courseId?: string) {
 const typeKey = (type: string) => `lessonType.${type}` as MessageKey;
 
 /** "Due 16 Dec 2026, 21:00 · in 2 days", in the viewer's language and time zone. */
-export function DueText({ dueAt, opensAt }: { dueAt?: string | null; opensAt?: string | null }) {
+export function DueText({
+  dueAt,
+  opensAt,
+  originalDueAt,
+}: {
+  dueAt?: string | null;
+  opensAt?: string | null;
+  /** The course-wide date, when the viewer has a personal extension. */
+  originalDueAt?: string | null;
+}) {
   const now = Date.now();
   if (opensAt && serverDate(opensAt).getTime() > now)
     return (
@@ -87,6 +97,14 @@ export function DueText({ dueAt, opensAt }: { dueAt?: string | null; opensAt?: s
     <span>
       {t(past ? 'deadline.closed' : 'deadline.due', { date: dateTime(dueAt) })} ·{' '}
       {relativeTime(dueAt, now)}
+      {originalDueAt && (
+        <span
+          className="badge extension-badge"
+          title={t('extension.studentNote', { date: dateTime(originalDueAt) })}
+        >
+          {t('extension.badge')}
+        </span>
+      )}
     </span>
   );
 }
@@ -159,7 +177,7 @@ export function UpcomingWork({ limit = 5, courseId }: { limit?: number; courseId
                 {i.state === 'CHANGES_REQUESTED' ? (
                   t('plan.state.CHANGES_REQUESTED')
                 ) : (
-                  <DueText dueAt={i.dueAt} opensAt={i.opensAt} />
+                  <DueText dueAt={i.dueAt} opensAt={i.opensAt} originalDueAt={i.originalDueAt} />
                 )}
               </small>
             </li>
@@ -306,7 +324,11 @@ function WorkList({ course }: { course: string }) {
                       </span>
                     </td>
                     <td data-label={t('plan.colDates')}>
-                      <DueText dueAt={i.dueAt} opensAt={i.opensAt} />
+                      <DueText
+                        dueAt={i.dueAt}
+                        opensAt={i.opensAt}
+                        originalDueAt={i.originalDueAt}
+                      />
                       {i.submittedAt && (
                         <span className="table-sub">
                           {t('plan.submittedAt', { date: dateTime(i.submittedAt) })}
@@ -585,8 +607,11 @@ export function AssessmentWindow({
       <CalendarClock size={18} />
       <div>
         <strong>
-          <DueText dueAt={d.dueAt} opensAt={d.opensAt} />
+          <DueText dueAt={d.dueAt} opensAt={d.opensAt} originalDueAt={d.originalDueAt} />
         </strong>
+        {d.originalDueAt && (
+          <p className="muted">{t('extension.studentNote', { date: dateTime(d.originalDueAt) })}</p>
+        )}
         <p>
           {notOpen
             ? t(type === 'QUIZ' ? 'deadline.quizNotOpen' : 'deadline.assignmentNotOpen')
@@ -623,6 +648,17 @@ export function DeadlineManager({ courseId }: { courseId: string }) {
         <p className="empty-inline">{t('deadline.noAssessments')}</p>
       )}
     </section>
+  );
+}
+
+/** Deadlines plus personal extensions: what the instructor's "dates" tab shows. */
+export function DeadlinesAndExtensions({ courseId }: { courseId: string }) {
+  const deadlines = useCourseDeadlines(courseId);
+  return (
+    <>
+      <DeadlineManager courseId={courseId} />
+      {deadlines.data && <ExtensionManager courseId={courseId} deadlines={deadlines.data} />}
+    </>
   );
 }
 
@@ -787,6 +823,7 @@ export function GradingQueue() {
         </label>
       </div>
       {summary.error && <ErrorBox error={summary.error} retry={() => void summary.refetch()} />}
+      {summary.data && <GradeExport courses={summary.data.courses} />}
       {queue.isPending ? (
         <Loading />
       ) : queue.error ? (
@@ -919,6 +956,9 @@ function GradingModal({ id, onClose }: { id: string; onClose: () => void }) {
             <p className="muted">
               {d.item.courseTitle} · {t('plan.submittedAt', { date: dateTime(d.item.submittedAt) })}
               {d.item.dueAt && <> · {t('deadline.due', { date: dateTime(d.item.dueAt) })}</>}
+              {d.item.originalDueAt && (
+                <> · {t('extension.original', { date: dateTime(d.item.originalDueAt) })}</>
+              )}
             </p>
             {d.item.late && (
               <div className="notice warning" role="note">

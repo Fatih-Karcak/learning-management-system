@@ -25,6 +25,53 @@ public class InboxService {
     @Value("${app.frontend-base-url:${app.public-base-url}}")
     private String frontend;
 
+    /**
+     * False when no real mail transport is configured. Deliveries are then recorded as
+     * EMAIL_DISABLED instead of SENT, so nothing claims an e-mail went out.
+     */
+    @Value("${notification.mail.enabled:true}")
+    private boolean mailEnabled;
+
+    /** Deadline reminders: the inbox entry waits for the recipient's reminder preference. */
+    static boolean reminder(String kind) {
+        return kind != null && kind.startsWith("DEADLINE_") && !"DEADLINE_EXTENDED".equals(kind);
+    }
+
+    private void addToInbox(PlatformNotice notice) {
+        jdbc.update(
+            "insert into notification_inbox(id,user_id,subject,message,path,kind,params) values(?,?,?,?,?,?,?) on conflict do nothing",
+            notice.id(),
+            notice.recipientId(),
+            notice.subject(),
+            notice.message(),
+            notice.path(),
+            notice.kind(),
+            notice.params() == null || notice.params().isEmpty() ? null : json.writeValueAsString(notice.params())
+        );
+    }
+
+    /** The message of an e-mail, with any due date spelled out in the recipient's own time zone. */
+    static String emailMessage(PlatformNotice e, String zone) {
+        Object due = e.params() == null ? null : e.params().get("dueAt");
+        if (due == null) return e.message();
+        java.time.ZoneId id;
+        try {
+            id = java.time.ZoneId.of(zone == null || zone.isBlank() ? "Europe/Istanbul" : zone);
+        } catch (java.time.DateTimeException ex) {
+            id = java.time.ZoneId.of("Europe/Istanbul");
+        }
+        try {
+            var local = java.time.Instant.parse(due.toString()).atZone(id);
+            String lesson = String.valueOf(e.params().getOrDefault("lesson", ""));
+            return (lesson.isBlank() ? "" : lesson + "\n") +
+                "Son tarih: " +
+                local.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) +
+                " (" + id.getId() + ")";
+        } catch (java.time.format.DateTimeParseException ex) {
+            return e.message();
+        }
+    }
+
     @KafkaListener(
         topics = "platform-notices",
         groupId = "notification-service",
@@ -42,15 +89,7 @@ public class InboxService {
             json.writeValueAsString(notice)
         );
         if (created == 0) return;
-        if (!"SECURITY".equals(notice.kind())) jdbc.update(
-            "insert into notification_inbox(id,user_id,subject,message,path,kind) values(?,?,?,?,?,?) on conflict do nothing",
-            notice.id(),
-            notice.recipientId(),
-            notice.subject(),
-            notice.message(),
-            notice.path(),
-            notice.kind()
-        );
+        if (!"SECURITY".equals(notice.kind()) && !reminder(notice.kind())) addToInbox(notice);
     }
 
     @Scheduled(fixedDelayString = "${notification.delivery-delay:5000}")
@@ -65,11 +104,24 @@ public class InboxService {
                 if (result == null || result.data() == null) throw new IllegalStateException(
                     "Kullanıcıya ulaşılamadı"
                 );
+                String zone = null;
                 if (!"SECURITY".equals(e.kind())) {
                     var prefs = users.preferences(e.recipientId());
                     if (prefs == null || prefs.data() == null) throw new IllegalStateException(
                         "Bildirim tercihlerine ulaşılamadı"
                     );
+                    zone = prefs.data().timeZone();
+                    if (reminder(e.kind())) {
+                        // A reminder the student turned off is dropped entirely: no inbox entry, no e-mail.
+                        if (Boolean.FALSE.equals(prefs.data().deadlineReminders())) {
+                            jdbc.update(
+                                "update notification_deliveries set status='SKIPPED',payload='{}' where id=?",
+                                e.id()
+                            );
+                            continue;
+                        }
+                        addToInbox(e);
+                    }
                     if (
                         !prefs.data().learningEmails() ||
                         ("ANNOUNCEMENT".equals(e.kind()) && !prefs.data().announcements())
@@ -87,9 +139,16 @@ public class InboxService {
                 if (e.token() != null) url +=
                     "?token=" +
                     java.net.URLEncoder.encode(e.token(), java.nio.charset.StandardCharsets.UTF_8);
+                if (!mailEnabled) {
+                    jdbc.update(
+                        "update notification_deliveries set status='EMAIL_DISABLED',payload='{}' where id=?",
+                        e.id()
+                    );
+                    continue;
+                }
                 var ctx = new Context();
                 ctx.setVariable("subject", e.subject());
-                ctx.setVariable("message", e.message());
+                ctx.setVariable("message", emailMessage(e, zone));
                 ctx.setVariable("url", url);
                 mail.sendHtmlEmail(result.data().email(), e.subject(), "platform-notice", ctx);
                 jdbc.update(
@@ -105,13 +164,21 @@ public class InboxService {
             }
         }
         jdbc.update(
-            "delete from notification_deliveries where status in('SENT','SKIPPED') and created_at<now()-interval '30 days'"
+            "delete from notification_deliveries where status in('SENT','SKIPPED','EMAIL_DISABLED') and created_at<now()-interval '30 days'"
         );
     }
 
     /** Notification kinds grouped into the categories the inbox can be filtered by. */
     static final Map<String, List<String>> CATEGORIES = Map.of(
-        "ASSESSMENTS", List.of("ASSIGNMENT_GRADED", "ASSIGNMENT_SUBMITTED"),
+        "ASSESSMENTS",
+        List.of(
+            "ASSIGNMENT_GRADED",
+            "ASSIGNMENT_SUBMITTED",
+            "DEADLINE_DUE_SOON",
+            "DEADLINE_FINAL",
+            "DEADLINE_OVERDUE",
+            "DEADLINE_EXTENDED"
+        ),
         "COURSES", List.of("ANNOUNCEMENT", "COURSE_PUBLISHED"),
         "DISCUSSIONS", List.of("QUESTION_REPLY")
     );
@@ -148,11 +215,15 @@ public class InboxService {
         pageArgs.add(safeSize);
         pageArgs.add((long) safePage * safeSize);
         var rows = jdbc.queryForList(
-            "select id,subject,message,path,kind,read_at,created_at from notification_inbox" +
+            "select id,subject,message,path,kind,params,read_at,created_at from notification_inbox" +
                 where +
                 " order by created_at desc,id limit ? offset ?",
             pageArgs.toArray()
         );
+        for (var row : rows) {
+            Object params = row.get("params");
+            row.put("params", params == null ? null : json.readValue(params.toString(), Map.class));
+        }
         return new InboxPage(
             rows,
             safePage,

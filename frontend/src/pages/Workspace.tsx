@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { api, body, dateTime, levels, lessonTypes } from '../api';
 import { t } from '../i18n';
-import { DeadlineManager } from './Assessments';
+import { DeadlinesAndExtensions } from './Assessments';
 import type { Course, Category, Lesson, Quiz, Media, Page, Material, Workspace } from '../types';
 import { Badge, ErrorBox, Field, Loading, Modal, PageTitle, Success } from '../ui';
 import VideoPlayer from '../VideoPlayer';
@@ -662,7 +662,7 @@ export default function CourseWorkspace({
               ))}
           </div>
           {tool === 'students' && <CourseStudents courseId={courseId} />}{' '}
-          {tool === 'deadlines' && <DeadlineManager courseId={courseId} />}
+          {tool === 'deadlines' && <DeadlinesAndExtensions courseId={courseId} />}
           {tool === 'reports' && <CourseAnalytics courseId={courseId} course={c} />}{' '}
           {tool === 'announcements' && <Announcements courseId={courseId} instructor />}
           {tool === 'questions' && (

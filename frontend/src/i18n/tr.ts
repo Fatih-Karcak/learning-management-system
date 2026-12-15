@@ -1,3 +1,4 @@
+import { workflowTr } from './areas/workflow';
 import { errorsTr } from './areas/errors';
 import { sharedTr } from './areas/shared';
 import { accountTr } from './areas/account';
@@ -339,6 +340,7 @@ export const tr = {
   'locale.en': 'English (beta)',
   ...assessmentsTr,
   ...errorsTr,
+  ...workflowTr,
   ...sharedTr,
   ...accountTr,
   ...workspaceTr,

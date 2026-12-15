@@ -52,7 +52,8 @@ public class CourseNoticeConsumer {
                         event.message(),
                         event.path(),
                         event.kind(),
-                        null
+                        null,
+                        event.params()
                     )
                 );
             }

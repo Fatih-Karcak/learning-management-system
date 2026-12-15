@@ -42,6 +42,9 @@ spring:
 notification:
   mail:
     from: ${MAIL_FROM:noreply@lms-platform.com}
+    # Set MAIL_ENABLED=false where no SMTP server is reachable: deliveries are then
+    # recorded as EMAIL_DISABLED rather than SENT.
+    enabled: ${MAIL_ENABLED:true}
 
 app:
 

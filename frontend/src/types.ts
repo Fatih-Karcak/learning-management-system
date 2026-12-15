@@ -89,6 +89,7 @@ export interface Review {
 }
 export interface Enrollment {
   id: string;
+  studentId?: string;
   courseId: string;
   courseTitle: string;
   courseThumbnailUrl?: string;
@@ -326,6 +327,8 @@ export interface Deadline {
   type: AssessmentType;
   opensAt?: string | null;
   dueAt?: string | null;
+  /** Set when the reader has a personal extension: the course-wide date it replaces. */
+  originalDueAt?: string | null;
 }
 export type PlanState =
   'COMPLETED' | 'SUBMITTED' | 'CHANGES_REQUESTED' | 'NOT_OPEN' | 'OVERDUE' | 'OPEN';
@@ -342,6 +345,7 @@ export interface PlanItem {
   score?: number | null;
   submittedAt?: string | null;
   late: boolean;
+  originalDueAt?: string | null;
 }
 export interface QuizGrade {
   courseId: string;
@@ -369,6 +373,7 @@ export interface AssignmentGrade {
   gradedAt?: string | null;
   dueAt?: string | null;
   late: boolean;
+  originalDueAt?: string | null;
 }
 export interface GradeSummary {
   courseId?: string | null;
@@ -404,6 +409,7 @@ export interface QueueItem {
   dueAt?: string | null;
   late: boolean;
   revision: number;
+  originalDueAt?: string | null;
 }
 export interface QueueDetail {
   item: QueueItem;
@@ -431,8 +437,23 @@ export interface InboxNotice {
   message: string;
   path?: string | null;
   kind: string;
+  /** Structured values behind the notice, for rendering it in the reader's language. */
+  params?: Record<string, string | number> | null;
   read_at?: string | null;
   created_at: string;
+}
+export interface DeadlineExtension {
+  lessonId: string;
+  lessonTitle: string;
+  type: AssessmentType;
+  studentId: string;
+  studentName?: string | null;
+  originalDueAt?: string | null;
+  dueAt: string;
+  reason: string;
+  grantedBy: string;
+  grantedByName?: string | null;
+  grantedAt: string;
 }
 export interface InboxPage {
   content: InboxNotice[];

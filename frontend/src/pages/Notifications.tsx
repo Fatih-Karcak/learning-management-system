@@ -16,10 +16,59 @@ const kindTitles: Record<string, MessageKey> = {
   ASSIGNMENT_SUBMITTED: 'inbox.kind.ASSIGNMENT_SUBMITTED',
   COURSE_PUBLISHED: 'inbox.kind.COURSE_PUBLISHED',
   QUESTION_REPLY: 'inbox.kind.QUESTION_REPLY',
+  DEADLINE_DUE_SOON: 'inbox.kind.DEADLINE_DUE_SOON',
+  DEADLINE_FINAL: 'inbox.kind.DEADLINE_FINAL',
+  DEADLINE_OVERDUE: 'inbox.kind.DEADLINE_OVERDUE',
+  DEADLINE_EXTENDED: 'inbox.kind.DEADLINE_EXTENDED',
 };
 export function noticeTitle(n: Pick<InboxNotice, 'kind' | 'subject'>) {
   const key = kindTitles[n.kind];
   return key ? t(key) : n.subject;
+}
+
+/**
+ * The notice text in the reader's language, built from its structured values. Notices written
+ * before params existed, and free text such as announcements and replies, keep the stored text.
+ */
+export function noticeBody(n: Pick<InboxNotice, 'kind' | 'message' | 'params'>): string {
+  const p = n.params;
+  if (!p) return n.message;
+  const text = (key: string) => String(p[key] ?? '');
+  const date = () => (p.dueAt ? dateTime(String(p.dueAt)) : '');
+  switch (n.kind) {
+    case 'ASSIGNMENT_GRADED': {
+      const status =
+        p.status === 'ACCEPTED' || p.status === 'CHANGES_REQUESTED'
+          ? t(`inbox.status.${p.status}`)
+          : text('status');
+      const line =
+        p.score != null
+          ? t('inbox.body.gradedScore', { lesson: text('lesson'), status, score: text('score') })
+          : t('inbox.body.graded', { lesson: text('lesson'), status });
+      return p.feedback ? `${line}\n\n${text('feedback')}` : line;
+    }
+    case 'ASSIGNMENT_SUBMITTED':
+      return t('inbox.body.submitted', { student: text('student'), lesson: text('lesson') });
+    case 'COURSE_PUBLISHED':
+      return t('inbox.body.published', { course: text('course') });
+    case 'DEADLINE_DUE_SOON':
+    case 'DEADLINE_FINAL':
+      return t(p.type === 'QUIZ' ? 'inbox.body.deadlineQuiz' : 'inbox.body.deadline', {
+        lesson: text('lesson'),
+        course: text('course'),
+        date: date(),
+      });
+    case 'DEADLINE_OVERDUE':
+      return t('inbox.body.overdue', {
+        lesson: text('lesson'),
+        course: text('course'),
+        date: date(),
+      });
+    case 'DEADLINE_EXTENDED':
+      return t('inbox.body.extended', { lesson: text('lesson'), date: date() });
+    default:
+      return n.message;
+  }
 }
 const safePath = (path?: string | null) =>
   path && path.startsWith('/') && !path.startsWith('//') ? path : undefined;
@@ -113,7 +162,7 @@ export default function Notifications() {
                     {!n.read_at && <span className="sr-only">{t('inbox.unreadMark')} </span>}
                     {noticeTitle(n)}
                   </h3>
-                  {n.message && <p className="pre-wrap">{n.message}</p>}
+                  {n.message && <p className="pre-wrap">{noticeBody(n)}</p>}
                   <small title={dateTime(n.created_at)}>
                     {t(`inbox.category.${categoryOf(n.kind)}`)} · {relativeTime(n.created_at)}
                   </small>
@@ -153,7 +202,12 @@ export default function Notifications() {
 }
 
 function categoryOf(kind: string): Category {
-  if (kind === 'ASSIGNMENT_GRADED' || kind === 'ASSIGNMENT_SUBMITTED') return 'ASSESSMENTS';
+  if (
+    kind === 'ASSIGNMENT_GRADED' ||
+    kind === 'ASSIGNMENT_SUBMITTED' ||
+    kind.startsWith('DEADLINE_')
+  )
+    return 'ASSESSMENTS';
   if (kind === 'ANNOUNCEMENT' || kind === 'COURSE_PUBLISHED') return 'COURSES';
   if (kind === 'QUESTION_REPLY') return 'DISCUSSIONS';
   return 'OTHER';

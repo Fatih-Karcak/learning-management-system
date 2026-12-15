@@ -17,6 +17,38 @@ import org.springframework.web.bind.annotation.*;
 public class AssessmentPlanController {
 
     private final AssessmentPlanService service;
+    private final com.lms.courseservice.service.DeadlineExtensionService extensions;
+
+    @GetMapping("/{courseId}/extensions")
+    public ApiResponse<List<com.lms.courseservice.service.DeadlineExtensionService.Extension>> extensions(
+        @PathVariable UUID courseId,
+        @RequestParam(required = false) UUID lessonId,
+        @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ApiResponse.success(extensions.list(courseId, lessonId, user), "Başarılı");
+    }
+
+    @PutMapping("/{courseId}/lessons/{lessonId}/extensions/{studentId}")
+    public ApiResponse<com.lms.courseservice.service.DeadlineExtensionService.Extension> grantExtension(
+        @PathVariable UUID courseId,
+        @PathVariable UUID lessonId,
+        @PathVariable UUID studentId,
+        @jakarta.validation.Valid @RequestBody com.lms.courseservice.service.DeadlineExtensionService.ExtensionInput input,
+        @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ApiResponse.success(extensions.grant(courseId, lessonId, studentId, input, user), "Süre uzatıldı");
+    }
+
+    @DeleteMapping("/{courseId}/lessons/{lessonId}/extensions/{studentId}")
+    public ApiResponse<Void> revokeExtension(
+        @PathVariable UUID courseId,
+        @PathVariable UUID lessonId,
+        @PathVariable UUID studentId,
+        @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        extensions.revoke(courseId, lessonId, studentId, user);
+        return ApiResponse.success(null, "Uzatma kaldırıldı");
+    }
 
     @GetMapping("/{courseId}/deadlines")
     public ApiResponse<List<AssessmentPlanService.Deadline>> deadlines(
@@ -66,6 +98,27 @@ public class AssessmentPlanController {
             service.queue(user, status, courseId, "newest".equals(sort), pageable),
             "Başarılı"
         );
+    }
+
+    private final com.lms.courseservice.service.GradeExportService exports;
+
+    /** CSV of grades in the instructor's own courses; filter by course and/or assessment. */
+    @GetMapping("/assessments/grading/export")
+    @PreAuthorize("hasAnyRole('INSTRUCTOR','ADMIN')")
+    public org.springframework.http.ResponseEntity<byte[]> export(
+        @RequestParam(required = false) UUID courseId,
+        @RequestParam(required = false) UUID lessonId,
+        @RequestParam(required = false, defaultValue = "tr") String lang,
+        @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        var body = exports.export(user, courseId, lessonId, lang);
+        String name = "grades-" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".csv";
+        return org.springframework.http.ResponseEntity.ok()
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")
+            .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-store")
+            .header("X-Content-Type-Options", "nosniff")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+            .body(body);
     }
 
     @GetMapping("/assessments/grading/summary")

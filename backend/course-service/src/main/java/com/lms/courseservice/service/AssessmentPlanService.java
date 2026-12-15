@@ -36,6 +36,18 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class AssessmentPlanService {
 
+    /**
+     * A student's effective due date, given the course row {@code d} and their extension {@code x}:
+     * never earlier than the course deadline, and no deadline at all when the course has none.
+     */
+    static final String EFFECTIVE_DUE =
+        "(case when d.due_at is null then null else greatest(d.due_at,x.due_at) end)";
+
+    /** The course-wide due date, reported only when the student's effective date differs from it. */
+    static Instant original(Instant course, Instant effective) {
+        return course != null && effective != null && effective.isAfter(course) ? course : null;
+    }
+
     private static final Instant EARLIEST = Instant.parse("2000-01-01T00:00:00Z");
     private static final Instant LATEST = Instant.parse("2100-01-01T00:00:00Z");
 
@@ -52,7 +64,9 @@ public class AssessmentPlanService {
         String sectionTitle,
         String type,
         Instant opensAt,
-        Instant dueAt
+        Instant dueAt,
+        /** Set when the reader has a personal extension: the course-wide date it replaces. */
+        Instant originalDueAt
     ) {}
 
     public record DeadlineInput(Instant opensAt, Instant dueAt) {}
@@ -69,7 +83,8 @@ public class AssessmentPlanService {
         String state,
         Double score,
         Instant submittedAt,
-        boolean late
+        boolean late,
+        Instant originalDueAt
     ) {}
 
     public record QuizGrade(
@@ -98,7 +113,8 @@ public class AssessmentPlanService {
         Instant submittedAt,
         Instant gradedAt,
         Instant dueAt,
-        boolean late
+        boolean late,
+        Instant originalDueAt
     ) {}
 
     /** Averages are null when nothing has been scored yet: never reported as zero. */
@@ -137,7 +153,8 @@ public class AssessmentPlanService {
         Instant gradedAt,
         Instant dueAt,
         boolean late,
-        int revision
+        int revision,
+        Instant originalDueAt
     ) {}
 
     public record QueueDetail(
@@ -189,20 +206,29 @@ public class AssessmentPlanService {
     @Transactional(readOnly = true)
     public List<Deadline> courseDeadlines(UUID course, AuthenticatedUser user) {
         requireCourse(course);
-        if (!editor(course, user) && !user.isAdmin()) access.requireEnrolled(course, user.id());
+        boolean staff = editor(course, user) || user.isAdmin();
+        if (!staff) access.requireEnrolled(course, user.id());
+        // Editors see the course-wide dates; a student sees their own effective date, which
+        // includes a personal extension (the course-wide date is reported alongside it).
+        UUID reader = staff ? new UUID(0, 0) : user.id();
         return jdbc.query(
-            "select l.id,l.title,s.title section_title,l.type,d.opens_at,d.due_at from lessons l " +
+            "select l.id,l.title,s.title section_title,l.type,d.opens_at," + EFFECTIVE_DUE + " due_at,d.due_at course_due from lessons l " +
                 "join sections s on s.id=l.section_id left join assessment_deadlines d on d.lesson_id=l.id " +
+                "left join deadline_extensions x on x.lesson_id=l.id and x.student_id=? " +
                 "where s.course_id=? and l.type in('QUIZ','ASSIGNMENT') order by s.order_index,l.order_index",
-            (r, i) ->
-                new Deadline(
+            (r, i) -> {
+                Instant due = instant(r, "due_at");
+                return new Deadline(
                     r.getObject("id", UUID.class),
                     r.getString("title"),
                     r.getString("section_title"),
                     r.getString("type"),
                     instant(r, "opens_at"),
-                    instant(r, "due_at")
-                ),
+                    due,
+                    original(instant(r, "course_due"), due)
+                );
+            },
+            reader,
             course
         );
     }
@@ -290,19 +316,21 @@ public class AssessmentPlanService {
             con -> {
                 var ps = con.prepareStatement(
                     "select c.id course_id,c.title course_title,l.id lesson_id,l.title lesson_title,l.type," +
-                        "d.opens_at,d.due_at,a.status,a.score asg_score,a.submitted_at," +
+                        "d.opens_at," + EFFECTIVE_DUE + " due_at,d.due_at course_due,a.status,a.score asg_score,a.submitted_at," +
                         "(select max(q.score) from quiz_attempts q where q.lesson_id=l.id and q.student_id=?) best," +
                         "exists(select 1 from quiz_attempts q where q.lesson_id=l.id and q.student_id=? and q.passed) passed " +
                         "from lessons l join sections s on s.id=l.section_id join courses c on c.id=s.course_id " +
                         "left join assessment_deadlines d on d.lesson_id=l.id " +
+                        "left join deadline_extensions x on x.lesson_id=l.id and x.student_id=? " +
                         "left join assignment_submissions a on a.lesson_id=l.id and a.student_id=? " +
                         "where c.id = any(?) and l.type in('QUIZ','ASSIGNMENT') " +
-                        "order by d.due_at nulls last,c.title,s.order_index,l.order_index"
+                        "order by 7 nulls last,c.title,s.order_index,l.order_index"
                 );
                 ps.setObject(1, user.id());
                 ps.setObject(2, user.id());
                 ps.setObject(3, user.id());
-                ps.setArray(4, con.createArrayOf("uuid", ids));
+                ps.setObject(4, user.id());
+                ps.setArray(5, con.createArrayOf("uuid", ids));
                 return ps;
             },
             (r, i) -> {
@@ -334,7 +362,8 @@ public class AssessmentPlanService {
                     state,
                     score,
                     submitted,
-                    !quiz && submitted != null && due != null && submitted.isAfter(due)
+                    !quiz && submitted != null && due != null && submitted.isAfter(due),
+                    original(instant(r, "course_due"), due)
                 );
             }
         );
@@ -385,9 +414,10 @@ public class AssessmentPlanService {
         );
         var assignments = jdbc.query(
             "select c.id course_id,c.title course_title,l.id lesson_id,l.title lesson_title,a.enrollment_id," +
-                "a.status,a.score,a.feedback,a.submitted_at,a.graded_at,d.due_at " +
+                "a.status,a.score,a.feedback,a.submitted_at,a.graded_at," + EFFECTIVE_DUE + " due_at,d.due_at course_due " +
                 "from assignment_submissions a join lessons l on l.id=a.lesson_id join sections s on s.id=l.section_id " +
                 "join courses c on c.id=s.course_id left join assessment_deadlines d on d.lesson_id=l.id " +
+                "left join deadline_extensions x on x.lesson_id=l.id and x.student_id=a.student_id " +
                 "where a.student_id=?" +
                 courseClause +
                 " order by c.title,s.order_index,l.order_index",
@@ -407,7 +437,8 @@ public class AssessmentPlanService {
                     submitted,
                     utc(r, "graded_at"),
                     due,
-                    submitted != null && due != null && submitted.isAfter(due)
+                    submitted != null && due != null && submitted.isAfter(due),
+                    original(instant(r, "course_due"), due)
                 );
             },
             quizArgs.toArray()
@@ -462,6 +493,7 @@ public class AssessmentPlanService {
     private static final String QUEUE_FROM =
         "from assignment_submissions a join lessons l on l.id=a.lesson_id join sections s on s.id=l.section_id " +
         "join courses c on c.id=s.course_id left join assessment_deadlines d on d.lesson_id=l.id " +
+        "left join deadline_extensions x on x.lesson_id=l.id and x.student_id=a.student_id " +
         "where c.instructor_id=?";
 
     private QueueItem queueItem(ResultSet r, int row) throws SQLException {
@@ -483,7 +515,8 @@ public class AssessmentPlanService {
             utc(r, "graded_at"),
             due,
             submitted != null && due != null && submitted.isAfter(due),
-            r.getInt("revision")
+            r.getInt("revision"),
+            original(instant(r, "course_due"), due)
         );
     }
 
@@ -514,7 +547,7 @@ public class AssessmentPlanService {
         page.add(pageable.getOffset());
         var rows = jdbc.query(
             "select a.id,a.lesson_id,a.student_id,a.student_name,a.status,a.score,a.content,a.submitted_at," +
-                "a.graded_at,a.revision,c.id course_id,c.title course_title,l.title lesson_title,d.due_at " +
+                "a.graded_at,a.revision,c.id course_id,c.title course_title,l.title lesson_title," + EFFECTIVE_DUE + " due_at,d.due_at course_due " +
                 QUEUE_FROM +
                 where +
                 " order by a.submitted_at " +
@@ -554,7 +587,7 @@ public class AssessmentPlanService {
     @Transactional(readOnly = true)
     public QueueDetail queueDetail(AuthenticatedUser user, UUID submission) {
         var rows = jdbc.query(
-            "select a.*,c.id course_id,c.title course_title,l.title lesson_title,d.due_at " +
+            "select a.*,c.id course_id,c.title course_title,l.title lesson_title," + EFFECTIVE_DUE + " due_at,d.due_at course_due " +
                 QUEUE_FROM +
                 " and a.id=?",
             (r, i) ->

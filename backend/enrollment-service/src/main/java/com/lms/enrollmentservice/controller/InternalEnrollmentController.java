@@ -16,6 +16,26 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InternalEnrollmentController {
 private final EnrollmentService enrollmentService;
+private final com.lms.enrollmentservice.service.LearningManagementService learning;
+
+@GetMapping("/course/{courseId}/students")
+public ApiResponse<java.util.List<com.lms.enrollmentservice.service.LearningManagementService.CourseStudent>> courseStudents(
+    @PathVariable UUID courseId,
+    @RequestParam(required = false) UUID after,
+    @RequestParam(defaultValue = "200") int size,
+    @RequestParam(defaultValue = "false") boolean names
+) {
+    return ApiResponse.success(learning.courseStudents(courseId, after, size, names), "Başarılı");
+}
+
+@GetMapping("/course/{courseId}/students/{studentId}")
+public ApiResponse<com.lms.enrollmentservice.service.LearningManagementService.CourseStudent> courseStudent(
+    @PathVariable UUID courseId,
+    @PathVariable UUID studentId
+) {
+    return ApiResponse.success(learning.courseStudent(courseId, studentId), "Başarılı");
+}
+
 @GetMapping("/{enrollmentId}/verify")
 public ResponseEntity<ApiResponse<Boolean>> verify(@PathVariable UUID enrollmentId,@RequestParam UUID courseId,@RequestParam UUID studentId){
     return ResponseEntity.ok(ApiResponse.success(enrollmentService.verifyEnrollment(enrollmentId,courseId,studentId),"Başarılı"));

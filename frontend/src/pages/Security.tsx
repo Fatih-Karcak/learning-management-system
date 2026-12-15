@@ -10,6 +10,15 @@ interface Preferences {
   learningEmails: boolean;
   announcements: boolean;
   weeklyTargetMinutes: number;
+  deadlineReminders?: boolean | null;
+  timeZone?: string | null;
+}
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** IANA zones the browser knows, with the stored and device zones always present. */
+function zoneOptions(stored?: string | null): string[] {
+  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
+  const all = intl.supportedValuesOf?.('timeZone') ?? [];
+  return [...new Set([deviceZone(), ...(stored ? [stored] : []), ...all])];
 }
 export default function Security() {
   const client = useQueryClient();
@@ -124,6 +133,8 @@ export default function Security() {
                   learningEmails: f.has('learningEmails'),
                   announcements: f.has('announcements'),
                   weeklyTargetMinutes: Number(f.get('target')),
+                  deadlineReminders: f.has('deadlineReminders'),
+                  timeZone: String(f.get('timeZone') || deviceZone()),
                 },
               });
             }}
@@ -154,6 +165,27 @@ export default function Security() {
               />{' '}
               {t('security.announcementEmails')}
             </label>
+            <label className="checkbox-field">
+              <input
+                name="deadlineReminders"
+                type="checkbox"
+                aria-describedby="reminder-hint"
+                defaultChecked={preferences.data?.deadlineReminders ?? true}
+              />{' '}
+              {t('security.deadlineReminders')}
+            </label>
+            <p id="reminder-hint" className="muted small">
+              {t('security.deadlineRemindersHint')}
+            </p>
+            <Field label={t('security.timeZone')}>
+              <select name="timeZone" defaultValue={preferences.data?.timeZone || deviceZone()}>
+                {zoneOptions(preferences.data?.timeZone).map((zone, i) => (
+                  <option key={zone} value={zone}>
+                    {i === 0 ? t('security.timeZoneBrowser', { zone }) : zone}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <p className="muted">{t('security.securityEmails')}</p>
             <Submit busy={change.isPending}>{t('security.savePrefs')}</Submit>
           </form>

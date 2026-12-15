@@ -121,7 +121,8 @@ export function describeError(
   // Connectivity problems are always described by the client, which knows what actually failed.
   const infrastructure = ['RATE_LIMITED', 'NETWORK_ERROR', 'SERVICE_UNAVAILABLE', 'SERVER_ERROR'];
   if (serverMessage && getLocale() === 'tr' && !infrastructure.includes(code)) return serverMessage;
-  if (code === 'RATE_LIMITED' && retryAfter) return t('error.RATE_LIMITED_WAIT', { seconds: retryAfter });
+  if (code === 'RATE_LIMITED' && retryAfter)
+    return t('error.RATE_LIMITED_WAIT', { seconds: retryAfter });
   const key = `error.${code}`;
   if (hasMessage(key)) return t(key);
   if (serverMessage && getLocale() === 'tr') return serverMessage;
@@ -153,23 +154,49 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new ApiError(describeError('NETWORK_ERROR', 0), 0);
   }
   const payload = await response.json().catch(() => null);
-  if (!response.ok || payload?.success === false) {
-    const status = response.ok ? 400 : response.status;
-    const code: string = payload?.code || statusCode(status);
-    const header = Number(response.headers.get('Retry-After'));
-    const retryAfter = payload?.retryAfterSeconds ?? (header > 0 ? header : undefined);
-    const fields: FieldError[] | undefined = Array.isArray(payload?.fields)
-      ? payload.fields
-      : undefined;
-    throw new ApiError(
-      describeError(code, status, payload?.message, fields, retryAfter),
-      status,
-      code,
-      retryAfter,
-      fields,
-    );
-  }
+  if (!response.ok || payload?.success === false) throw apiErrorFrom(response, payload);
   return payload?.data as T;
+}
+/** The ApiError for a failed response: stable code, retry hint and field problems. */
+function apiErrorFrom(
+  response: Response,
+  payload: { code?: string; message?: string; retryAfterSeconds?: number; fields?: unknown } | null,
+) {
+  const status = response.ok ? 400 : response.status;
+  const code: string = payload?.code || statusCode(status);
+  const header = Number(response.headers.get('Retry-After'));
+  const retryAfter = payload?.retryAfterSeconds ?? (header > 0 ? header : undefined);
+  const fields = Array.isArray(payload?.fields) ? (payload.fields as FieldError[]) : undefined;
+  return new ApiError(
+    describeError(code, status, payload?.message, fields, retryAfter),
+    status,
+    code,
+    retryAfter,
+    fields,
+  );
+}
+
+/**
+ * Downloads an authenticated file response (such as a CSV export) and saves it under the name
+ * the server suggests. Errors arrive as the usual JSON body and are thrown as an ApiError.
+ */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await authenticatedFetch(path);
+  } catch {
+    throw new ApiError(describeError('NETWORK_ERROR', 0), 0);
+  }
+  if (!response.ok) throw apiErrorFrom(response, await response.json().catch(() => null));
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 export const body = (data: unknown) => JSON.stringify(data);
 export const money = (value: number, currency = 'TRY') =>

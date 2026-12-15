@@ -22,6 +22,9 @@ public class InternalUserController {
 
     public record Instructor(UUID id, String displayName) {}
 
+    /** Internal only: the gateway never routes /api/v1/internal/**. */
+    public record Person(String name, String email) {}
+
     @GetMapping("/instructor")
     public ApiResponse<Instructor> instructor(
         @org.springframework.web.bind.annotation.RequestParam String email
@@ -81,6 +84,24 @@ public class InternalUserController {
         @PathVariable UUID sessionId
     ) {
         return ApiResponse.success(sessions.active(id, sessionId), "Başarılı");
+    }
+
+    /**
+     * Display names and e-mail addresses for a batch of users (at most 500 ids), so callers that list many people do
+     * not have to look each one up separately. Unknown ids are simply absent from the result.
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/names")
+    public ApiResponse<java.util.Map<UUID, Person>> names(
+        @org.springframework.web.bind.annotation.RequestBody java.util.List<UUID> ids
+    ) {
+        if (ids == null || ids.size() > 500) throw new IllegalArgumentException("En fazla 500 kullanıcı istenebilir");
+        var result = new java.util.LinkedHashMap<UUID, Person>();
+        for (var user : users.findAllById(new java.util.LinkedHashSet<>(ids)))
+            result.put(
+                user.getId(),
+                new Person((user.getFirstName() + " " + user.getLastName()).trim(), user.getEmail())
+            );
+        return ApiResponse.success(result, "Başarılı");
     }
 
     @GetMapping("/{id}")

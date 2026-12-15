@@ -8,7 +8,13 @@ import org.springframework.web.service.annotation.HttpExchange;
 
 @HttpExchange(url = "/api/v1/internal/users")
 public interface UserClient {
-    record Preferences(boolean learningEmails, boolean announcements, int weeklyTargetMinutes) {}
+    record Preferences(
+        boolean learningEmails,
+        boolean announcements,
+        int weeklyTargetMinutes,
+        Boolean deadlineReminders,
+        String timeZone
+    ) {}
 
     record PreferencesResult(boolean success, Preferences data) {}
 
