@@ -104,17 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('lms:unauthorized', clear);
   }, [client]);
   useEffect(() => {
-    if (session?.user.id)
-      api<User>('/users/me')
-        .then((user) => {
-          setSession((current) => {
-            if (!current) return null;
-            const next = { ...current, user };
-            sessionStorage.setItem(key, JSON.stringify(next));
-            return next;
-          });
-        })
-        .catch(() => {});
+    if (!session?.user.id) return;
+    const request = new AbortController();
+    api<User>('/users/me', { signal: request.signal })
+      .then((user) => {
+        setSession((current) => {
+          if (!current) return null;
+          const next = { ...current, user };
+          sessionStorage.setItem(key, JSON.stringify(next));
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => request.abort();
   }, [session?.user.id]);
   return (
     <Context.Provider

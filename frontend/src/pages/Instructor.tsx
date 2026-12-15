@@ -67,11 +67,11 @@ export function Instructor() {
   const [params, setParams] = useSearchParams();
   const summary = useQuery({
     queryKey: ['own-courses', 'summary'],
-    queryFn: () => api<StudioSummary>('/courses/mine/summary'),
+    queryFn: ({ signal }) => api<StudioSummary>('/courses/mine/summary', { signal }),
   });
   const grading = useQuery({
     queryKey: ['grading-summary'],
-    queryFn: () => api<QueueSummary>('/courses/assessments/grading/summary'),
+    queryFn: ({ signal }) => api<QueueSummary>('/courses/assessments/grading/summary', { signal }),
   });
   const firstGroup =
     (summary.data && studioGroups.find((g) => groupCount(summary.data!, g) > 0)) || 'PUBLISHED';
@@ -90,9 +90,10 @@ export function Instructor() {
   };
   const courses = useQuery({
     queryKey: ['own-courses', group, page, q],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<Course>>(
         `/courses/mine?group=${group}&page=${page}&size=12&sort=createdAt,desc${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+        { signal },
       ),
     enabled: !!summary.data && summary.data.total > 0,
     placeholderData: (previous) => previous,
@@ -238,7 +239,7 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
   const [busy, setBusy] = useState(false);
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => api<Category[]>('/courses/categories'),
+    queryFn: ({ signal }) => api<Category[]>('/courses/categories', { signal }),
   });
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -438,22 +439,23 @@ export function MediaLibrary() {
   const [inspect, setInspect] = useState<string>();
   const media = useQuery({
     queryKey: ['media', page],
-    queryFn: () => api<Page<Media>>(`/media/my?size=12&page=${page}&sort=createdAt,desc`),
+    queryFn: ({ signal }) =>
+      api<Page<Media>>(`/media/my?size=12&page=${page}&sort=createdAt,desc`, { signal }),
     refetchInterval: (q) =>
       q.state.data?.content.some((m) => m.status === 'PROCESSING') ? 10000 : false,
   });
   const courses = useQuery({
     queryKey: ['media-courses'],
-    queryFn: () => api<Page<Course>>('/courses/mine?size=100'),
+    queryFn: ({ signal }) => api<Page<Course>>('/courses/mine?size=100', { signal }),
   });
   const course = useQuery({
     queryKey: ['course', selectedCourse],
-    queryFn: () => api<Course>(`/courses/${selectedCourse}`),
+    queryFn: ({ signal }) => api<Course>(`/courses/${selectedCourse}`, { signal }),
     enabled: !!selectedCourse,
   });
   const details = useQuery({
     queryKey: ['media-item', inspect],
-    queryFn: () => api<Media>(`/media/${inspect}`),
+    queryFn: ({ signal }) => api<Media>(`/media/${inspect}`, { signal }),
     enabled: !!inspect,
     refetchInterval: (q) => (q.state.data?.status === 'PROCESSING' ? 3000 : false),
   });

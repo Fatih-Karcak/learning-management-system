@@ -56,7 +56,7 @@ export const planQueryKey = ['assessment-plan'] as const;
 export function usePlan(enabled = true) {
   return useQuery({
     queryKey: planQueryKey,
-    queryFn: () => api<PlanItem[]>('/courses/assessments/my/plan'),
+    queryFn: ({ signal }) => api<PlanItem[]>('/courses/assessments/my/plan', { signal }),
     enabled,
     staleTime: 60_000,
   });
@@ -64,7 +64,7 @@ export function usePlan(enabled = true) {
 export function useCourseDeadlines(courseId?: string) {
   return useQuery({
     queryKey: ['deadlines', courseId],
-    queryFn: () => api<Deadline[]>(`/courses/${courseId}/deadlines`),
+    queryFn: ({ signal }) => api<Deadline[]>(`/courses/${courseId}/deadlines`, { signal }),
     enabled: !!courseId,
     staleTime: 60_000,
   });
@@ -196,7 +196,7 @@ export function Grades() {
   const plan = usePlan();
   const book = useQuery({
     queryKey: ['grade-book'],
-    queryFn: () => api<GradeBook>('/courses/assessments/my/grades'),
+    queryFn: ({ signal }) => api<GradeBook>('/courses/assessments/my/grades', { signal }),
   });
   const courses = useMemo(() => {
     const map = new Map<string, string>();
@@ -728,13 +728,14 @@ export function GradingQueue() {
   };
   const summary = useQuery({
     queryKey: ['grading-summary'],
-    queryFn: () => api<QueueSummary>('/courses/assessments/grading/summary'),
+    queryFn: ({ signal }) => api<QueueSummary>('/courses/assessments/grading/summary', { signal }),
   });
   const queue = useQuery({
     queryKey: ['grading-queue', status, course, sort, page],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<QueueItem>>(
         `/courses/assessments/grading?status=${status}&sort=${sort}&page=${page}&size=20${course ? `&courseId=${course}` : ''}`,
+        { signal },
       ),
     placeholderData: (previous) => previous,
   });
@@ -870,7 +871,7 @@ function GradingModal({ id, onClose }: { id: string; onClose: () => void }) {
   const client = useQueryClient();
   const detail = useQuery({
     queryKey: ['grading-detail', id],
-    queryFn: () => api<QueueDetail>(`/courses/assessments/grading/${id}`),
+    queryFn: ({ signal }) => api<QueueDetail>(`/courses/assessments/grading/${id}`, { signal }),
   });
   const grade = useMutation({
     mutationFn: (input: {

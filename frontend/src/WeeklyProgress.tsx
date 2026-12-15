@@ -13,14 +13,15 @@ export const DEFAULT_WEEKLY_GOAL = 60;
 export function useAchievementSummary(enabled = true) {
   return useQuery({
     queryKey: ['achievements'],
-    queryFn: () => api<AchievementSummary>('/enrollments/learning/achievements'),
+    queryFn: ({ signal }) =>
+      api<AchievementSummary>('/enrollments/learning/achievements', { signal }),
     enabled,
   });
 }
 export function usePreferences(enabled = true) {
   return useQuery({
     queryKey: ['preferences'],
-    queryFn: () => api<AccountPreferences>('/users/me/preferences'),
+    queryFn: ({ signal }) => api<AccountPreferences>('/users/me/preferences', { signal }),
     enabled,
   });
 }

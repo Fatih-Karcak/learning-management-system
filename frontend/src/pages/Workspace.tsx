@@ -33,20 +33,21 @@ export default function CourseWorkspace({
   const { session } = useAuth();
   const query = useQuery({
     queryKey: ['workspace', courseId],
-    queryFn: () => api<Workspace>(`/courses/${courseId}/workspace`),
+    queryFn: ({ signal }) => api<Workspace>(`/courses/${courseId}/workspace`, { signal }),
   });
   const live = useQuery({
     queryKey: ['course', courseId],
-    queryFn: () => api<Course>(`/courses/${courseId}`),
+    queryFn: ({ signal }) => api<Course>(`/courses/${courseId}`, { signal }),
     enabled: !review,
   });
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => api<Category[]>('/courses/categories'),
+    queryFn: ({ signal }) => api<Category[]>('/courses/categories', { signal }),
   });
   const media = useQuery({
     queryKey: ['workspace-media', courseId],
-    queryFn: () => api<Page<Media>>(`/media/my?courseId=${courseId}&size=100&sort=createdAt,desc`),
+    queryFn: ({ signal }) =>
+      api<Page<Media>>(`/media/my?courseId=${courseId}&size=100&sort=createdAt,desc`, { signal }),
     enabled: !review,
     refetchInterval: (q) =>
       q.state.data?.content.some((m) => m.status === 'PROCESSING') ? 4000 : false,
@@ -1050,8 +1051,10 @@ export default function CourseWorkspace({
 function VersionHistory({ courseId }: { courseId: string }) {
   const q = useQuery({
     queryKey: ['versions', courseId],
-    queryFn: () =>
-      api<{ version_number: number; published_at: string }[]>(`/courses/${courseId}/versions`),
+    queryFn: ({ signal }) =>
+      api<{ version_number: number; published_at: string }[]>(`/courses/${courseId}/versions`, {
+        signal,
+      }),
   });
   return (
     <section className="panel">

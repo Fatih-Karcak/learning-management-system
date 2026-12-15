@@ -32,9 +32,10 @@ export default function Notifications() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const inbox = useQuery({
     queryKey: ['inbox', 'list', page, category, unreadOnly],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<InboxPage>(
         `/notifications/inbox?page=${page}&size=15&category=${category}&unread=${unreadOnly}`,
+        { signal },
       ),
     placeholderData: (previous) => previous,
     refetchInterval: 60_000,
@@ -164,8 +165,10 @@ function EmailHistory() {
   const [page, setPage] = useState(0);
   const items = useQuery({
     queryKey: ['notifications', 'email', page],
-    queryFn: () =>
-      api<Page<Notification>>(`/notifications/my?page=${page}&size=12&sort=createdAt,desc`),
+    queryFn: ({ signal }) =>
+      api<Page<Notification>>(`/notifications/my?page=${page}&size=12&sort=createdAt,desc`, {
+        signal,
+      }),
     enabled: open,
   });
   return (

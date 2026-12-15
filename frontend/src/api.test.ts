@@ -69,7 +69,8 @@ describe('API boundary', () => {
     );
     await expect(api('/media/my')).rejects.toMatchObject({
       status: 502,
-      message: 'İlgili hizmete şu anda ulaşılamıyor.',
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Hizmete şu anda ulaşılamıyor. Lütfen biraz sonra tekrar deneyin.',
     });
   });
   it('rejects application failures even with HTTP 200', async () => {

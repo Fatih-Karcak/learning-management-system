@@ -25,7 +25,8 @@ export function InstructorCourses() {
   const [page, setPage] = useState(0);
   const courses = useQuery({
     queryKey: ['instructor-courses', instructorId, page],
-    queryFn: () => api<Page<Course>>(`/courses/instructor/${instructorId}?page=${page}&size=9`),
+    queryFn: ({ signal }) =>
+      api<Page<Course>>(`/courses/instructor/${instructorId}?page=${page}&size=9`, { signal }),
   });
   return (
     <>
@@ -102,16 +103,18 @@ function StudentDashboard() {
   const { session } = useAuth();
   const summary = useQuery({
     queryKey: ['enrollments', 'summary'],
-    queryFn: () => api<LearningSummary>('/enrollments/summary'),
+    queryFn: ({ signal }) => api<LearningSummary>('/enrollments/summary', { signal }),
   });
   // Only the most recently studied courses are needed here, whatever the student's total.
   const recent = useQuery({
     queryKey: ['enrollments', 'recent'],
-    queryFn: () => api<Page<Enrollment>>('/enrollments/my?status=ACTIVE&recent=true&size=5'),
+    queryFn: ({ signal }) =>
+      api<Page<Enrollment>>('/enrollments/my?status=ACTIVE&recent=true&size=5', { signal }),
   });
   const plan = useQuery({
     queryKey: ['study-plan'],
-    queryFn: () => api<{ tasks: PlanTask[] }>('/enrollments/learning/dashboard'),
+    queryFn: ({ signal }) =>
+      api<{ tasks: PlanTask[] }>('/enrollments/learning/dashboard', { signal }),
   });
   const active = recent.data?.content || [];
   const [current, ...others] = active;
@@ -300,7 +303,7 @@ function StudentDashboard() {
 function PopularCourses({ title, exclude }: { title: string; exclude?: Set<string> }) {
   const courses = useQuery({
     queryKey: ['popular'],
-    queryFn: () => api<Page<Course>>('/courses/popular?size=9'),
+    queryFn: ({ signal }) => api<Page<Course>>('/courses/popular?size=9', { signal }),
   });
   const list = (courses.data?.content || []).filter((c) => !exclude?.has(c.id)).slice(0, 3);
   if (courses.isSuccess && !list.length) return null;
@@ -329,7 +332,7 @@ function PopularCourses({ title, exclude }: { title: string; exclude?: Set<strin
 export function Catalog() {
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => api<Category[]>('/courses/categories'),
+    queryFn: ({ signal }) => api<Category[]>('/courses/categories', { signal }),
   });
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get('q') || '');
@@ -354,9 +357,10 @@ export function Catalog() {
           : '/courses?';
   const courses = useQuery({
     queryKey: ['catalog', q, category, sort, page, level, language, free, rating],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<Course>>(
         `${endpoint}${endpoint.endsWith('?') ? '' : '&'}page=${page}&size=9${sort === 'new' ? '&sort=createdAt,desc' : ''}`,
+        { signal },
       ),
   });
   function update(key: string, value: string) {

@@ -184,11 +184,12 @@ export function Payments() {
   const [selected, setSelected] = useState<string>();
   const payments = useQuery({
     queryKey: ['payments', page],
-    queryFn: () => api<Page<Payment>>(`/payments/my?page=${page}&size=10&sort=createdAt,desc`),
+    queryFn: ({ signal }) =>
+      api<Page<Payment>>(`/payments/my?page=${page}&size=10&sort=createdAt,desc`, { signal }),
   });
   const details = useQuery({
     queryKey: ['payment', selected],
-    queryFn: () => api<Payment>(`/payments/${selected}`),
+    queryFn: ({ signal }) => api<Payment>(`/payments/${selected}`, { signal }),
     enabled: !!selected,
   });
   return (
@@ -338,12 +339,14 @@ export function AdminUsers() {
   const [selected, setSelected] = useState<string>();
   const users = useQuery({
     queryKey: ['users', search, page],
-    queryFn: () =>
-      api<Page<User>>(`/users/search?query=${encodeURIComponent(search)}&page=${page}&size=12`),
+    queryFn: ({ signal }) =>
+      api<Page<User>>(`/users/search?query=${encodeURIComponent(search)}&page=${page}&size=12`, {
+        signal,
+      }),
   });
   const details = useQuery({
     queryKey: ['user', selected],
-    queryFn: () => api<User>(`/users/${selected}`),
+    queryFn: ({ signal }) => api<User>(`/users/${selected}`, { signal }),
     enabled: !!selected,
   });
   const update = useMutation({

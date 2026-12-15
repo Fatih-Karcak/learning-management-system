@@ -1,4 +1,4 @@
-import { intlLocale, labelMap, t } from './i18n';
+import { getLocale, hasMessage, intlLocale, labelMap, t, type MessageKey } from './i18n';
 const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 let token: string | null = null;
 let refresher: (() => Promise<boolean>) | null = null;
@@ -49,14 +49,84 @@ export function setAccessToken(value: string | null) {
 export function getAccessToken() {
   return token;
 }
+export interface FieldError {
+  field: string;
+  rule: string;
+  min?: number;
+  max?: number;
+}
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Stable error code from the server (e.g. DEADLINE_PASSED), or one derived from the status. */
+    public code = statusCode(status),
+    /** Seconds the server asked us to wait before retrying (429/503). */
+    public retryAfter?: number,
+    public fields?: FieldError[],
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+/** Error category for responses that carry no code of their own. */
+export function statusCode(status: number) {
+  return status === 0
+    ? 'NETWORK_ERROR'
+    : status === 400
+      ? 'BAD_REQUEST'
+      : status === 401
+        ? 'AUTHENTICATION_REQUIRED'
+        : status === 403
+          ? 'ACCESS_DENIED'
+          : status === 404
+            ? 'NOT_FOUND'
+            : status === 409
+              ? 'CONFLICT'
+              : status === 413
+                ? 'PAYLOAD_TOO_LARGE'
+                : status === 429
+                  ? 'RATE_LIMITED'
+                  : status === 502 || status === 503 || status === 504
+                    ? 'SERVICE_UNAVAILABLE'
+                    : status >= 500
+                      ? 'SERVER_ERROR'
+                      : 'REQUEST_FAILED';
+}
+/**
+ * The text shown for a failed request, in the current language. A known code is translated here;
+ * the server's own sentence is a fallback for codes this client does not know yet (it is written in
+ * Turkish, so it is only used in Turkish).
+ */
+export function describeError(
+  code: string,
+  status: number,
+  serverMessage?: string | null,
+  fields?: FieldError[],
+  retryAfter?: number,
+): string {
+  if (code === 'VALIDATION_FAILED' && fields?.length) {
+    const lines = fields.map((f) => {
+      const label = `field.${f.field}`;
+      const field = hasMessage(label) ? t(label) : f.field;
+      const rule = hasMessage(`error.rule.${f.rule}`)
+        ? `error.rule.${f.rule}`
+        : 'error.rule.Invalid';
+      return t(rule as MessageKey, { field, min: f.min ?? '', max: f.max ?? '' });
+    });
+    return [...new Set(lines)].join(' ');
+  }
+  // The server writes its sentences in Turkish and they are often more specific than the code
+  // (e.g. which file limit was hit), so Turkish keeps them; other languages translate the code.
+  // Connectivity problems are always described by the client, which knows what actually failed.
+  const infrastructure = ['RATE_LIMITED', 'NETWORK_ERROR', 'SERVICE_UNAVAILABLE', 'SERVER_ERROR'];
+  if (serverMessage && getLocale() === 'tr' && !infrastructure.includes(code)) return serverMessage;
+  if (code === 'RATE_LIMITED' && retryAfter) return t('error.RATE_LIMITED_WAIT', { seconds: retryAfter });
+  const key = `error.${code}`;
+  if (hasMessage(key)) return t(key);
+  if (serverMessage && getLocale() === 'tr') return serverMessage;
+  const generic = `error.${statusCode(status)}`;
+  return hasMessage(generic) ? t(generic) : t('api.failed');
 }
 export function apiUrl(path: string) {
   return `${base}${path.startsWith('/api/') ? path : `/api/v1${path}`}`;
@@ -80,17 +150,24 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     response = await authenticatedFetch(path, { ...options, headers });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ApiError(t('api.unreachable'), 0);
+    throw new ApiError(describeError('NETWORK_ERROR', 0), 0);
   }
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success === false) {
-    const known = [401, 403, 404, 413, 429, 502, 503];
-    const message =
-      payload?.message ||
-      (known.includes(response.status)
-        ? t(`api.status${response.status}` as Parameters<typeof t>[0])
-        : t('api.failed'));
-    throw new ApiError(message, response.status);
+    const status = response.ok ? 400 : response.status;
+    const code: string = payload?.code || statusCode(status);
+    const header = Number(response.headers.get('Retry-After'));
+    const retryAfter = payload?.retryAfterSeconds ?? (header > 0 ? header : undefined);
+    const fields: FieldError[] | undefined = Array.isArray(payload?.fields)
+      ? payload.fields
+      : undefined;
+    throw new ApiError(
+      describeError(code, status, payload?.message, fields, retryAfter),
+      status,
+      code,
+      retryAfter,
+      fields,
+    );
   }
   return payload?.data as T;
 }

@@ -89,7 +89,7 @@ export default function VideoPlayer({
       : undefined;
   const media = useQuery({
     queryKey: ['playback-media', mediaId],
-    queryFn: () => api<Media>(`/media/${mediaId}`),
+    queryFn: ({ signal }) => api<Media>(`/media/${mediaId}`, { signal }),
     enabled: !!mediaId,
     refetchInterval: (q) => (q.state.data?.status === 'PROCESSING' ? 3000 : false),
   });

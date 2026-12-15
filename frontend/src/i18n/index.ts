@@ -56,6 +56,11 @@ export function intlLocale(locale: Locale = current) {
   return locale === 'tr' ? 'tr-TR' : 'en-GB';
 }
 
+/** Whether a (computed) key exists, so callers can fall back instead of showing the raw key. */
+export function hasMessage(key: string): key is MessageKey {
+  return key in tr;
+}
+
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
   // English needs a singular form for "{n} …" texts; Turkish uses the same form after a number.
   const singular =

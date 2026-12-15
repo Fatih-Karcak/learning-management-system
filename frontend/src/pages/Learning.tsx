@@ -80,14 +80,15 @@ export function MyLearning() {
   };
   const summary = useQuery({
     queryKey: ['enrollments', 'summary'],
-    queryFn: () =>
-      api<{ total: number; active: number; completed: number }>('/enrollments/summary'),
+    queryFn: ({ signal }) =>
+      api<{ total: number; active: number; completed: number }>('/enrollments/summary', { signal }),
   });
   const items = useQuery({
     queryKey: ['enrollments', 'list', group, page, q],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<Enrollment>>(
         `/enrollments/my?status=${group}&page=${page}&size=12&${groupSort[group]}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+        { signal },
       ),
     placeholderData: (previous) => previous,
   });
@@ -237,17 +238,17 @@ export function Learning() {
   const playbackQueue = useRef<Promise<unknown>>(Promise.resolve());
   const enrollment = useQuery({
     queryKey: ['enrollment', enrollmentId],
-    queryFn: () => api<Enrollment>(`/enrollments/${enrollmentId}`),
+    queryFn: ({ signal }) => api<Enrollment>(`/enrollments/${enrollmentId}`, { signal }),
     refetchInterval: 15000,
   });
   const course = useQuery({
     queryKey: ['course', enrollment.data?.courseId],
-    queryFn: () => api<Course>(`/courses/${enrollment.data!.courseId}`),
+    queryFn: ({ signal }) => api<Course>(`/courses/${enrollment.data!.courseId}`, { signal }),
     enabled: !!enrollment.data,
   });
   const progress = useQuery({
     queryKey: ['progress', enrollmentId],
-    queryFn: () => api<Progress[]>(`/progress/${enrollmentId}`),
+    queryFn: ({ signal }) => api<Progress[]>(`/progress/${enrollmentId}`, { signal }),
     refetchInterval: 15000,
   });
   const lessons =
@@ -278,8 +279,10 @@ export function Learning() {
   const deadlines = useCourseDeadlines(enrollment.data?.courseId);
   const materials = useQuery({
     queryKey: ['materials', enrollment.data?.courseId, lesson?.id],
-    queryFn: () =>
-      api<Material[]>(`/courses/${enrollment.data!.courseId}/lessons/${lesson!.id}/materials`),
+    queryFn: ({ signal }) =>
+      api<Material[]>(`/courses/${enrollment.data!.courseId}/lessons/${lesson!.id}/materials`, {
+        signal,
+      }),
     enabled: !!lesson && !!enrollment.data,
   });
 
@@ -661,7 +664,8 @@ function LessonTools({ tabs }: { tabs: LessonTool[] }) {
 function CertificateCard({ enrollmentId }: { enrollmentId: string }) {
   const cert = useQuery({
     queryKey: ['certificate', enrollmentId],
-    queryFn: () => api<Certificate>(`/enrollments/${enrollmentId}/certificate`),
+    queryFn: ({ signal }) =>
+      api<Certificate>(`/enrollments/${enrollmentId}/certificate`, { signal }),
   });
   return (
     <div className="panel certificate-panel">
@@ -718,16 +722,17 @@ export function Certificates() {
   const enrollmentId = params.get('enrollment');
   const enrolled = useQuery({
     queryKey: ['cert-enrollments', page],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<Enrollment>>(
         `/enrollments/my?status=COMPLETED&size=12&page=${page}&sort=completedAt,desc`,
+        { signal },
       ),
     enabled: !!session && !code && !enrollmentId,
   });
   const verified = useQuery({
     queryKey: ['verify-certificate', code],
-    queryFn: () =>
-      api<Certificate>(`/enrollments/certificates/verify/${encodeURIComponent(code!)}`),
+    queryFn: ({ signal }) =>
+      api<Certificate>(`/enrollments/certificates/verify/${encodeURIComponent(code!)}`, { signal }),
     enabled: !!code,
     retry: false,
   });

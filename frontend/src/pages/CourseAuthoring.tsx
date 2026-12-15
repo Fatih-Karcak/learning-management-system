@@ -20,7 +20,7 @@ export function CourseInvitations() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['course-invitations'],
-    queryFn: () => api<Invitation[]>('/courses/invitations'),
+    queryFn: ({ signal }) => api<Invitation[]>('/courses/invitations', { signal }),
   });
   const reply = useMutation({
     mutationFn: ({ course, accept }: { course: string; accept: boolean }) =>
@@ -69,7 +69,7 @@ export function CourseTeam({ courseId }: { courseId: string }) {
   const { session } = useAuth();
   const query = useQuery({
     queryKey: ['course-team', courseId],
-    queryFn: () => api<Team>(`/courses/${courseId}/team`),
+    queryFn: ({ signal }) => api<Team>(`/courses/${courseId}/team`, { signal }),
   });
   const [email, setEmail] = useState('');
   const invite = useMutation({
@@ -156,12 +156,12 @@ export function TemplateLauncher() {
     navigate = useNavigate();
   const query = useQuery({
     queryKey: ['course-templates'],
-    queryFn: () => api<Template[]>('/courses/templates'),
+    queryFn: ({ signal }) => api<Template[]>('/courses/templates', { signal }),
     enabled: open,
   });
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => api<Category[]>('/courses/categories'),
+    queryFn: ({ signal }) => api<Category[]>('/courses/categories', { signal }),
     enabled: open,
   });
   const create = useMutation({

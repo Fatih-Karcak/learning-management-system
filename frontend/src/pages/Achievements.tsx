@@ -75,7 +75,7 @@ function LeaderboardSection() {
   const client = useQueryClient();
   const board = useQuery({
     queryKey: ['leaderboard'],
-    queryFn: () => api<Leaderboard>('/enrollments/learning/leaderboard'),
+    queryFn: ({ signal }) => api<Leaderboard>('/enrollments/learning/leaderboard', { signal }),
     // Tolerate a partial response (e.g. an older server) rather than crashing the page.
     select: (data): Leaderboard => ({
       ...data,

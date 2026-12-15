@@ -63,21 +63,23 @@ export default function CourseDetail() {
   const [showTrailer, setShowTrailer] = useState(false);
   const course = useQuery({
     queryKey: ['course', courseId],
-    queryFn: () => api<Course>(`/courses/${courseId}`),
+    queryFn: ({ signal }) => api<Course>(`/courses/${courseId}`, { signal }),
   });
   const reviews = useQuery({
     queryKey: ['reviews', courseId, reviewPage],
-    queryFn: () => api<Page<Review>>(`/reviews/course/${courseId}?page=${reviewPage}&size=5`),
+    queryFn: ({ signal }) =>
+      api<Page<Review>>(`/reviews/course/${courseId}?page=${reviewPage}&size=5`, { signal }),
   });
   const enrollment = useQuery({
     queryKey: ['enrolled', courseId, session?.user.id],
-    queryFn: () => api<boolean>(`/enrollments/course/${courseId}/check`),
+    queryFn: ({ signal }) => api<boolean>(`/enrollments/course/${courseId}/check`, { signal }),
     enabled: !!session,
   });
   // The student's own enrollment record, so the page can link straight into the course player.
   const mine = useQuery({
     queryKey: ['enrollments', 'course', courseId, session?.user.id],
-    queryFn: () => api<Enrollment | null>(`/enrollments/course/${courseId}/mine`),
+    queryFn: ({ signal }) =>
+      api<Enrollment | null>(`/enrollments/course/${courseId}/mine`, { signal }),
     enabled: !!session && enrollment.data === true,
   });
   const own =

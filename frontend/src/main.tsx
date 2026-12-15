@@ -12,7 +12,18 @@ const client = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: (count, error) => count < 1 && (!(error instanceof ApiError) || error.status >= 500),
+      // Retry what a second attempt can fix: lost connections, overloaded or restarting services,
+      // and rate limits (after the wait the server asked for). Never 4xx answers, and never
+      // mutations, so a submission is not sent twice.
+      retry: (count, error) => {
+        if (!(error instanceof ApiError)) return count < 2;
+        if (error.status === 429) return count < 1;
+        return count < 2 && (error.status === 0 || error.status >= 500);
+      },
+      retryDelay: (count, error) =>
+        error instanceof ApiError && error.retryAfter
+          ? Math.min(error.retryAfter * 1000, 15_000)
+          : Math.min(1000 * 2 ** count, 8000),
       refetchOnWindowFocus: false,
     },
   },

@@ -1,7 +1,7 @@
 import { useAuth } from '../auth';
 import { useState } from 'react';
 import { NavLink, Link, Navigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, body, date } from '../api';
 import type { Category, Course, Page, User } from '../types';
 import {
@@ -15,6 +15,7 @@ import {
   Pagination,
   Submit,
   Success,
+  useDebounced,
 } from '../ui';
 import { CourseStudents } from './LearningFeatures';
 import { adminLinksFor } from '../routeMeta';
@@ -101,12 +102,15 @@ export function AdminCourses() {
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState('PENDING_REVIEW');
   const [query, setQuery] = useState('');
+  const term = useDebounced(query.trim());
   const [selected, setSelected] = useState<{ course: Course; action: string }>();
   const courses = useQuery({
-    queryKey: ['admin-courses', status, query, page],
-    queryFn: () =>
+    queryKey: ['admin-courses', status, term, page],
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
       api<Page<Course>>(
-        `/courses/admin?query=${encodeURIComponent(query)}&page=${page}&size=12${status ? `&status=${status}` : ''}`,
+        `/courses/admin?query=${encodeURIComponent(term)}&page=${page}&size=12${status ? `&status=${status}` : ''}`,
+        { signal },
       ),
   });
   const decision = useMutation({
@@ -257,7 +261,7 @@ export function AdminCategories() {
   const [editing, setEditing] = useState<Category>();
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => api<Category[]>('/courses/categories'),
+    queryFn: ({ signal }) => api<Category[]>('/courses/categories', { signal }),
   });
   const save = useMutation({
     mutationFn: (data: unknown) =>
@@ -344,11 +348,14 @@ export function AdminEnrollments() {
   const client = useQueryClient();
   const courses = useQuery({
     queryKey: ['admin-course-options'],
-    queryFn: () => api<Page<Course>>('/courses/admin?size=100'),
+    queryFn: ({ signal }) => api<Page<Course>>('/courses/admin?size=100', { signal }),
   });
+  const studentTerm = useDebounced(search.trim());
   const users = useQuery({
-    queryKey: ['admin-student-options', search],
-    queryFn: () => api<Page<User>>(`/users/search?query=${encodeURIComponent(search)}&size=20`),
+    queryKey: ['admin-student-options', studentTerm],
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      api<Page<User>>(`/users/search?query=${encodeURIComponent(studentTerm)}&size=20`, { signal }),
   });
   const grant = useMutation({
     mutationFn: (data: unknown) =>
@@ -418,7 +425,7 @@ export function AdminAudit() {
   const [page, setPage] = useState(0);
   const audit = useQuery({
     queryKey: ['admin-audit', page],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<
         {
           id: string;
@@ -428,7 +435,7 @@ export function AdminAudit() {
           reason: string;
           created_at: string;
         }[]
-      >(`/users/admin/audit?page=${page}`),
+      >(`/users/admin/audit?page=${page}`, { signal }),
   });
   return (
     <>
@@ -494,9 +501,10 @@ function WorkspaceQueue() {
   const [selected, setSelected] = useState<string>();
   const q = useQuery({
     queryKey: ['workspace-queue'],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ course_id: string; title: string; instructor_name: string; revision: number }[]>(
         '/courses/admin/workspaces',
+        { signal },
       ),
   });
   return (

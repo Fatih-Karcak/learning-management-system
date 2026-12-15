@@ -19,18 +19,19 @@ export default function Security() {
     [exportError, setExportError] = useState<unknown>();
   const preferences = useQuery({
     queryKey: ['preferences'],
-    queryFn: () => api<Preferences>('/users/me/preferences'),
+    queryFn: ({ signal }) => api<Preferences>('/users/me/preferences', { signal }),
   });
   const sessions = useQuery({
     queryKey: ['sessions'],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; created_at: string; last_seen_at: string; expires_at: string }[]>(
         '/users/me/sessions',
+        { signal },
       ),
   });
   const mfa = useQuery({
     queryKey: ['mfa'],
-    queryFn: () => api<{ enabled: boolean }>('/users/me/mfa'),
+    queryFn: ({ signal }) => api<{ enabled: boolean }>('/users/me/mfa', { signal }),
   });
   const change = useMutation({
     mutationFn: ({

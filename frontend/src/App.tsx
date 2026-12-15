@@ -224,7 +224,8 @@ function navigationFor(user?: User): NavGroup[] {
 function NotificationBell() {
   const unread = useQuery({
     queryKey: ['inbox', 'unread-count'],
-    queryFn: () => api<{ unread: number }>('/notifications/inbox/unread-count'),
+    queryFn: ({ signal }) =>
+      api<{ unread: number }>('/notifications/inbox/unread-count', { signal }),
     refetchInterval: 60_000,
     staleTime: 30_000,
   });

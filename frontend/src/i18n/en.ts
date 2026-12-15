@@ -1,3 +1,4 @@
+import { errorsEn } from './areas/errors';
 import { sharedEn } from './areas/shared';
 import { accountEn } from './areas/account';
 import { workspaceEn } from './areas/workspace';
@@ -323,6 +324,7 @@ export const en: Record<MessageKey, string> = {
   'locale.tr': 'Türkçe',
   'locale.en': 'English (beta)',
   ...assessmentsEn,
+  ...errorsEn,
   ...sharedEn,
   ...accountEn,
   ...workspaceEn,

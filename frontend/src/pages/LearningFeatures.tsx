@@ -39,10 +39,13 @@ export function QuizLesson({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [active, setActive] = useState<{ id: string; expiresAt: string; quiz: Quiz }>();
   const [now, setNow] = useState(Date.now());
-  const quiz = useQuery({ queryKey: ['quiz', lessonId], queryFn: () => api<Quiz>(path) });
+  const quiz = useQuery({
+    queryKey: ['quiz', lessonId],
+    queryFn: ({ signal }) => api<Quiz>(path, { signal }),
+  });
   const attempts = useQuery({
     queryKey: ['quiz-attempts', lessonId],
-    queryFn: () => api<QuizAttempt[]>(`${path}/attempts`),
+    queryFn: ({ signal }) => api<QuizAttempt[]>(`${path}/attempts`, { signal }),
   });
   const start = useMutation({
     mutationFn: () =>
@@ -214,14 +217,15 @@ export function AssignmentLesson({
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ['assignment-history', lessonId],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; content: string; status: string; feedback?: string; created_at: string }[]>(
         `${path}/history`,
+        { signal },
       ),
   });
   const submission = useQuery({
     queryKey: ['assignment', lessonId],
-    queryFn: () => api<AssignmentSubmission | null>(`${path}/my`),
+    queryFn: ({ signal }) => api<AssignmentSubmission | null>(`${path}/my`, { signal }),
     refetchInterval: (q) => (q.state.data?.status === 'SUBMITTED' ? 15000 : false),
   });
   const send = useMutation({
@@ -355,7 +359,8 @@ export function AssignmentGrading({ courseId, lessonId }: { courseId: string; le
   const path = `/courses/${courseId}/lessons/${lessonId}/assignment/submissions`;
   const submissions = useQuery({
     queryKey: ['assignment-grading', lessonId, page],
-    queryFn: () => api<Page<AssignmentSubmission>>(`${path}?page=${page}&size=10`),
+    queryFn: ({ signal }) =>
+      api<Page<AssignmentSubmission>>(`${path}?page=${page}&size=10`, { signal }),
   });
   const grade = useMutation({
     mutationFn: ({
@@ -460,7 +465,7 @@ export function LessonNotes({
   const path = `/progress/${enrollmentId}/notes`;
   const notes = useQuery({
     queryKey: ['notes', enrollmentId, lessonId],
-    queryFn: () => api<LessonNote[]>(`${path}?lessonId=${lessonId}`),
+    queryFn: ({ signal }) => api<LessonNote[]>(`${path}?lessonId=${lessonId}`, { signal }),
   });
   const save = useMutation({
     mutationFn: (content: string) =>
@@ -564,14 +569,15 @@ export function CourseDiscussion({
   const path = `/courses/${courseId}/questions`;
   const questions = useQuery({
     queryKey: ['questions', courseId, lessonId, page, query, unanswered],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<Page<CourseQuestion>>(
         `${path}?page=${page}&size=10&query=${encodeURIComponent(query)}&unanswered=${unanswered}${lessonId ? `&lessonId=${lessonId}` : ''}`,
+        { signal },
       ),
   });
   const replies = useQuery({
     queryKey: ['replies', open?.id],
-    queryFn: () => api<QuestionReply[]>(`${path}/${open!.id}/replies`),
+    queryFn: ({ signal }) => api<QuestionReply[]>(`${path}/${open!.id}/replies`, { signal }),
     enabled: !!open,
   });
   const refresh = () => {
@@ -741,8 +747,10 @@ export function CourseStudents({ courseId }: { courseId: string }) {
   const client = useQueryClient();
   const students = useQuery({
     queryKey: ['course-students', courseId, page],
-    queryFn: () =>
-      api<Page<RosterRow>>(`/enrollments/courses/${courseId}/students?page=${page}&size=20`),
+    queryFn: ({ signal }) =>
+      api<Page<RosterRow>>(`/enrollments/courses/${courseId}/students?page=${page}&size=20`, {
+        signal,
+      }),
   });
   const revoke = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>

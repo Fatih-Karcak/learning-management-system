@@ -146,9 +146,9 @@ class GatewaySecurityTest {
 
     @Test
     void rateLimitResponseIsUtf8Json() throws Exception {
-        var limiter = new RateLimitFilter();
+        var limiter = new RateLimitFilter(() -> 1_000_000L);
         var response = new MockHttpServletResponse();
-        for (int i = 0; i < 100; i++) {
+        for (int i = 0; i < RateLimitFilter.Route.READ.capacity; i++) {
             response = new MockHttpServletResponse();
             limiter.doFilter(
                 new MockHttpServletRequest("GET", "/actuator/health"),

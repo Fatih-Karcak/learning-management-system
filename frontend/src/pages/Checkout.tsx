@@ -50,7 +50,7 @@ function PaymentForm({ courseId, paymentId }: { courseId: string; paymentId: str
 function PaymentStatus({ paymentId }: { paymentId: string }) {
   const payment = useQuery({
     queryKey: ['payment', paymentId],
-    queryFn: () => api<Payment>(`/payments/${paymentId}`),
+    queryFn: ({ signal }) => api<Payment>(`/payments/${paymentId}`, { signal }),
     refetchInterval: (q) =>
       ['PENDING', 'PROCESSING'].includes(q.state.data?.status || '') ? 5000 : false,
   });
@@ -89,7 +89,7 @@ export default function Checkout() {
   const stripe = useMemo(() => (key ? loadStripe(key) : null), [key]);
   const course = useQuery({
     queryKey: ['course', courseId],
-    queryFn: () => api<Course>(`/courses/${courseId}`),
+    queryFn: ({ signal }) => api<Course>(`/courses/${courseId}`, { signal }),
   });
   async function begin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

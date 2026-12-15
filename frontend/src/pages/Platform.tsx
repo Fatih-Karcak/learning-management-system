@@ -108,9 +108,10 @@ export function Announcements({
   const client = useQueryClient();
   const q = useQuery({
     queryKey: ['announcements', courseId],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; title: string; content: string; created_at: string }[]>(
         `/courses/${courseId}/announcements`,
+        { signal },
       ),
   });
   const send = useMutation({
@@ -179,7 +180,7 @@ export function StudyPlan() {
   const client = useQueryClient();
   const q = useQuery({
     queryKey: ['study-plan'],
-    queryFn: () => api<StudyData>('/enrollments/learning/dashboard'),
+    queryFn: ({ signal }) => api<StudyData>('/enrollments/learning/dashboard', { signal }),
   });
   const action = useMutation({
     mutationFn: ({
@@ -382,7 +383,7 @@ export function LessonBookmarks({
   const path = `/enrollments/${enrollmentId}/bookmarks`;
   const q = useQuery({
     queryKey: ['bookmarks', enrollmentId],
-    queryFn: () => api<Bookmark[]>(path),
+    queryFn: ({ signal }) => api<Bookmark[]>(path, { signal }),
   });
   const add = useMutation({
     mutationFn: (title: string) =>
@@ -492,8 +493,10 @@ export function Wishlist() {
   const client = useQueryClient();
   const q = useQuery({
     queryKey: ['wishlist'],
-    queryFn: () =>
-      api<{ id: string; title: string; instructor_name: string }[]>('/courses/wishlist'),
+    queryFn: ({ signal }) =>
+      api<{ id: string; title: string; instructor_name: string }[]>('/courses/wishlist', {
+        signal,
+      }),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api(`/courses/${id}/wishlist`, { method: 'DELETE' }),
@@ -532,7 +535,7 @@ export function WishButton({ courseId }: { courseId: string }) {
   const client = useQueryClient();
   const q = useQuery({
     queryKey: ['wishlist'],
-    queryFn: () => api<{ id: string }[]>('/courses/wishlist'),
+    queryFn: ({ signal }) => api<{ id: string }[]>('/courses/wishlist', { signal }),
     enabled: !!session,
   });
   const found = q.data?.some((c) => c.id === courseId);
@@ -559,9 +562,10 @@ export function WishButton({ courseId }: { courseId: string }) {
 export function RecommendedCourses({ courseId }: { courseId: string }) {
   const q = useQuery({
     queryKey: ['recommended', courseId],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; title: string; instructor_name: string }[]>(
         `/courses/${courseId}/recommendations`,
+        { signal },
       ),
   });
   return q.data?.length ? (
@@ -585,9 +589,10 @@ export function VideoOperations() {
   const client = useQueryClient();
   const q = useQuery({
     queryKey: ['video-operations'],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; original_file_name: string; status: string; failure_reason?: string }[]>(
         '/media/operations',
+        { signal },
       ),
     refetchInterval: 15000,
   });

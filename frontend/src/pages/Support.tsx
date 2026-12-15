@@ -20,7 +20,8 @@ export default function Support({ admin = false }: { admin?: boolean }) {
   const [selected, setSelected] = useState<Ticket>();
   const q = useQuery({
     queryKey: ['support', admin],
-    queryFn: () => api<Ticket[]>(admin ? '/users/admin/tickets' : '/users/me/tickets'),
+    queryFn: ({ signal }) =>
+      api<Ticket[]>(admin ? '/users/admin/tickets' : '/users/me/tickets', { signal }),
   });
   const action = useMutation({
     mutationFn: (data: unknown) => api('/users/me/tickets', { method: 'POST', body: body(data) }),
@@ -98,7 +99,8 @@ function TicketThread({ ticket, admin }: { ticket: Ticket; admin: boolean }) {
   const path = `/users/me/tickets/${ticket.id}/replies`;
   const q = useQuery({
     queryKey: ['ticket', ticket.id],
-    queryFn: () => api<{ id: string; staff: boolean; content: string; created_at: string }[]>(path),
+    queryFn: ({ signal }) =>
+      api<{ id: string; staff: boolean; content: string; created_at: string }[]>(path, { signal }),
   });
   const send = useMutation({
     mutationFn: (data: unknown) => api(path, { method: 'POST', body: body(data) }),
@@ -144,16 +146,18 @@ export function Operations() {
   const client = useQueryClient();
   const failures = useQuery({
     queryKey: ['delivery-failures'],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; status: string; attempts: number; last_error: string }[]>(
         '/notifications/admin/failures',
+        { signal },
       ),
   });
   const privacy = useQuery({
     queryKey: ['privacy-requests'],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ id: string; email: string; status: string; created_at: string; reason?: string }[]>(
         '/users/admin/privacy',
+        { signal },
       ),
   });
   const retry = useMutation({
