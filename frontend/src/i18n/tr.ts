@@ -1,3 +1,10 @@
+import { sharedTr } from './areas/shared';
+import { accountTr } from './areas/account';
+import { workspaceTr } from './areas/workspace';
+import { studioTr } from './areas/studio';
+import { learningTr } from './areas/learning';
+import { catalogTr } from './areas/catalog';
+import { assessmentsTr } from './areas/assessments';
 /**
  * Source dictionary. Keys are grouped by area; `{name}` marks a value filled in by `t()`.
  * Adding a key here makes the build fail until every other language provides it too.
@@ -329,6 +336,13 @@ export const tr = {
   'theme.dark': 'Koyu',
   'locale.tr': 'Türkçe',
   'locale.en': 'English (beta)',
+  ...assessmentsTr,
+  ...sharedTr,
+  ...accountTr,
+  ...workspaceTr,
+  ...studioTr,
+  ...learningTr,
+  ...catalogTr,
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof tr;

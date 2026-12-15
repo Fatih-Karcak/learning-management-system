@@ -196,4 +196,79 @@ class AssessmentTest {
             TimeZone.setDefault(old);
         }
     }
+
+    private void window(java.time.Instant opens, java.time.Instant due) {
+        when(
+            jdbc.query(
+                org.mockito.ArgumentMatchers.contains("assessment_deadlines"),
+                org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<java.time.Instant[]>>any(),
+                eq(lessonId)
+            )
+        ).thenReturn(List.<java.time.Instant[]>of(new java.time.Instant[] { opens, due }));
+    }
+
+    private AssessmentService.AttemptInput rightAnswer() {
+        return new AssessmentService.AttemptInput(
+            enrollmentId,
+            List.of(new AssessmentService.Answer(questionId, 0))
+        );
+    }
+
+    @Test
+    void quizCannotBeTakenAfterItsDueDate() {
+        window(null, java.time.Instant.now().minusSeconds(60));
+        var error = assertThrows(IllegalStateException.class, () ->
+            service.attempt(courseId, lessonId, rightAnswer(), student)
+        );
+        assertTrue(error.getMessage().contains("son tarihi"));
+    }
+
+    @Test
+    void quizCannotBeStartedBeforeItOpens() {
+        window(java.time.Instant.now().plusSeconds(3600), null);
+        assertThrows(IllegalStateException.class, () ->
+            service.start(courseId, lessonId, new AssessmentService.StartInput(enrollmentId), student)
+        );
+    }
+
+    @Test
+    void quizInsideItsWindowCanBeTaken() {
+        window(java.time.Instant.now().minusSeconds(60), java.time.Instant.now().plusSeconds(3600));
+        assertTrue(service.attempt(courseId, lessonId, rightAnswer(), student).passed());
+    }
+
+    @Test
+    void quizSessionNeverOutlivesTheDueDate() {
+        var due = java.time.Instant.now().plusSeconds(120);
+        window(null, due);
+        var started = service.start(
+            courseId,
+            lessonId,
+            new AssessmentService.StartInput(enrollmentId),
+            student
+        );
+        assertFalse(started.expiresAt().isAfter(due.plusSeconds(1)), "expiry is capped at the due date");
+    }
+
+    @Test
+    void ungradedAssignmentsAreNeverAveragedAsZero() {
+        var waiting = new AssessmentPlanService.AssignmentGrade(
+            courseId, "C", enrollmentId, lessonId, "L", "SUBMITTED", null, null,
+            java.time.Instant.now(), null, null, false
+        );
+        var acceptedWithoutScore = new AssessmentPlanService.AssignmentGrade(
+            courseId, "C", enrollmentId, UUID.randomUUID(), "L2", "ACCEPTED", null, "ok",
+            java.time.Instant.now(), java.time.Instant.now(), null, false
+        );
+        var summary = AssessmentPlanService.summarize(null, null, List.of(), List.of(waiting, acceptedWithoutScore));
+        assertNull(summary.assignmentAverage(), "no score yet means no average, not 0");
+        assertNull(summary.quizAverage());
+        assertEquals(1, summary.assignmentsAwaiting());
+        assertEquals(1, summary.assignmentsAccepted());
+        var scored = new AssessmentPlanService.AssignmentGrade(
+            courseId, "C", enrollmentId, UUID.randomUUID(), "L3", "ACCEPTED", 80, null,
+            java.time.Instant.now(), java.time.Instant.now(), null, false
+        );
+        assertEquals(80.0, AssessmentPlanService.summarize(null, null, List.of(), List.of(waiting, scored)).assignmentAverage());
+    }
 }

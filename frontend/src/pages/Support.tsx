@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, body, date } from '../api';
 import { ErrorBox, Field, Loading, PageTitle, Submit } from '../ui';
 import { AdminNavigation } from './Admin';
+import { t } from '../i18n';
 interface Ticket {
   id: string;
   subject: string;
@@ -30,8 +31,8 @@ export default function Support({ admin = false }: { admin?: boolean }) {
   return (
     <>
       <PageTitle
-        title={admin ? 'Destek ve içerik şikâyetleri' : 'Destek taleplerim'}
-        description="Teknik sorunları ve içerik şikâyetlerini buradan takip et."
+        title={admin ? t('support.adminTitle') : t('support.title')}
+        description={t('support.description')}
       />
       {admin && <AdminNavigation />}
       {!admin && (
@@ -48,24 +49,24 @@ export default function Support({ admin = false }: { admin?: boolean }) {
             });
           }}
         >
-          <Field label="Konu">
+          <Field label={t('support.subject')}>
             <input name="subject" required maxLength={200} />
           </Field>
-          <Field label="Kategori">
+          <Field label={t('support.category')}>
             <select name="category">
-              <option value="TECHNICAL">Teknik sorun</option>
-              <option value="COURSE">Kurs hakkında</option>
-              <option value="CONTENT_REPORT">İçerik şikâyeti</option>
-              <option value="ACCOUNT">Hesap ve kişisel veriler</option>
+              <option value="TECHNICAL">{t('support.catTechnical')}</option>
+              <option value="COURSE">{t('support.catCourse')}</option>
+              <option value="CONTENT_REPORT">{t('support.catContent')}</option>
+              <option value="ACCOUNT">{t('support.catAccount')}</option>
             </select>
           </Field>
-          <Field label="Kurs kimliği (varsa)">
+          <Field label={t('support.courseId')}>
             <input name="courseId" pattern="[0-9a-fA-F-]{36}" />
           </Field>
-          <Field label="Açıklama">
+          <Field label={t('support.content')}>
             <textarea name="content" required maxLength={10000} rows={5} />
           </Field>
-          <Submit busy={action.isPending}>Destek talebi aç</Submit>
+          <Submit busy={action.isPending}>{t('support.submit')}</Submit>
           {action.error && <ErrorBox error={action.error} />}
         </form>
       )}
@@ -74,18 +75,18 @@ export default function Support({ admin = false }: { admin?: boolean }) {
       ) : q.error ? (
         <ErrorBox error={q.error} />
       ) : (
-        q.data?.map((t) => (
-          <article className="panel" key={t.id}>
+        q.data?.map((tk) => (
+          <article className="panel" key={tk.id}>
             <h2>
-              <button className="text-button" onClick={() => setSelected(t)}>
-                {t.subject}
+              <button className="text-button" onClick={() => setSelected(tk)}>
+                {tk.subject}
               </button>
             </h2>
             <p>
-              {t.status === 'OPEN' ? 'Açık' : 'Yanıtlandı / kapalı'} · {date(t.created_at)}{' '}
-              {t.email}
+              {tk.status === 'OPEN' ? t('support.open') : t('support.closed')} ·{' '}
+              {date(tk.created_at)} {tk.email}
             </p>
-            {selected?.id === t.id && <TicketThread ticket={t} admin={admin} />}
+            {selected?.id === tk.id && <TicketThread ticket={tk} admin={admin} />}
           </article>
         ))
       )}
@@ -112,7 +113,7 @@ function TicketThread({ ticket, admin }: { ticket: Ticket; admin: boolean }) {
       {q.error && <ErrorBox error={q.error} />}{' '}
       {q.data?.map((r) => (
         <article className="notice" key={r.id}>
-          <b>{r.staff ? 'Destek ekibi' : 'Kullanıcı'}</b>
+          <b>{r.staff ? t('support.staff') : t('support.user')}</b>
           <p className="pre-wrap">{r.content}</p>
           <small>{date(r.created_at)}</small>
         </article>
@@ -124,15 +125,15 @@ function TicketThread({ ticket, admin }: { ticket: Ticket; admin: boolean }) {
           send.mutate({ content: f.get('content'), close: f.has('close') });
         }}
       >
-        <Field label="Yanıt">
+        <Field label={t('support.reply')}>
           <textarea name="content" required maxLength={10000} />
         </Field>
         {admin && (
           <label>
-            <input type="checkbox" name="close" /> Talebi yanıtlayıp kapat
+            <input type="checkbox" name="close" /> {t('support.closeOnReply')}
           </label>
         )}
-        <Submit busy={send.isPending}>Yanıt gönder</Submit>
+        <Submit busy={send.isPending}>{t('support.send')}</Submit>
         {send.error && <ErrorBox error={send.error} />}
       </form>
     </>
@@ -170,20 +171,20 @@ export function Operations() {
   });
   return (
     <>
-      <PageTitle title="İşletim ve veri talepleri" />
+      <PageTitle title={t('ops.title')} />
       <AdminNavigation />
       {scope === 'FULL' && <VideoOperations />}
       <section className="panel">
-        <h2>Gönderilemeyen bildirimler</h2>
+        <h2>{t('ops.failures')}</h2>
         {failures.error && <ErrorBox error={failures.error} />}{' '}
         {failures.data?.map((f) => (
           <article key={f.id} className="notice">
             <p>
-              {f.status} · {f.attempts} deneme · {f.last_error}
+              {f.status} · {t('support.attempts', { n: f.attempts })} · {f.last_error}
             </p>
             {f.status === 'FAILED' && (
               <button className="button secondary" onClick={() => retry.mutate(f.id)}>
-                Yeniden dene
+                {t('ops.retry')}
               </button>
             )}
           </article>
@@ -191,11 +192,8 @@ export function Operations() {
         {retry.error && <ErrorBox error={retry.error} />}
       </section>
       <section className="panel">
-        <h2>Hesap silme talepleri</h2>
-        <p>
-          İncelemeyi kaydetmek verilerin silindiği anlamına gelmez. Saklama ve silme prosedürünü
-          uygulayıp yapılan işlemleri gerekçeye yazın.
-        </p>
+        <h2>{t('ops.deletion')}</h2>
+        <p>{t('ops.deletionNote')}</p>
         {privacy.error && <ErrorBox error={privacy.error} />}{' '}
         {privacy.data?.map((p) => (
           <article className="notice" key={p.id}>
@@ -211,10 +209,10 @@ export function Operations() {
                   review.mutate({ id: p.id, reason: String(f.get('reason')) });
                 }}
               >
-                <Field label="İşlem ve saklama gerekçesi">
+                <Field label={t('ops.reason')}>
                   <textarea name="reason" required maxLength={2000} />
                 </Field>
-                <Submit busy={review.isPending}>İncelemeyi kaydet</Submit>
+                <Submit busy={review.isPending}>{t('ops.save')}</Submit>
               </form>
             )}
           </article>

@@ -189,6 +189,8 @@ export interface QuizAttempt {
   correct?: number;
   total?: number;
   createdAt?: string;
+  /** The attempt list endpoint uses the column name. */
+  created_at?: string;
   feedback?: { questionId: string; correct: boolean; explanation?: string }[];
 }
 export interface AssignmentSubmission {
@@ -203,6 +205,7 @@ export interface AssignmentSubmission {
   feedback?: string;
   submittedAt: string;
   gradedAt?: string;
+  revision?: number;
 }
 export interface LessonNote {
   id: string;
@@ -313,4 +316,129 @@ export interface AccountPreferences {
   learningEmails: boolean;
   announcements: boolean;
   weeklyTargetMinutes: number;
+}
+
+export type AssessmentType = 'QUIZ' | 'ASSIGNMENT';
+export interface Deadline {
+  lessonId: string;
+  lessonTitle: string;
+  sectionTitle: string;
+  type: AssessmentType;
+  opensAt?: string | null;
+  dueAt?: string | null;
+}
+export type PlanState =
+  'COMPLETED' | 'SUBMITTED' | 'CHANGES_REQUESTED' | 'NOT_OPEN' | 'OVERDUE' | 'OPEN';
+export interface PlanItem {
+  courseId: string;
+  courseTitle: string;
+  enrollmentId: string;
+  lessonId: string;
+  lessonTitle: string;
+  type: AssessmentType;
+  opensAt?: string | null;
+  dueAt?: string | null;
+  state: PlanState;
+  score?: number | null;
+  submittedAt?: string | null;
+  late: boolean;
+}
+export interface QuizGrade {
+  courseId: string;
+  courseTitle: string;
+  enrollmentId: string;
+  lessonId: string;
+  lessonTitle: string;
+  attempts: number;
+  bestScore: number;
+  lastScore: number;
+  passed: boolean;
+  passingScore?: number | null;
+  lastAttemptAt?: string | null;
+}
+export interface AssignmentGrade {
+  courseId: string;
+  courseTitle: string;
+  enrollmentId: string;
+  lessonId: string;
+  lessonTitle: string;
+  status: 'SUBMITTED' | 'ACCEPTED' | 'CHANGES_REQUESTED';
+  score?: number | null;
+  feedback?: string | null;
+  submittedAt: string;
+  gradedAt?: string | null;
+  dueAt?: string | null;
+  late: boolean;
+}
+export interface GradeSummary {
+  courseId?: string | null;
+  courseTitle?: string | null;
+  quizzesTaken: number;
+  quizzesPassed: number;
+  quizAverage?: number | null;
+  assignmentsSubmitted: number;
+  assignmentsAccepted: number;
+  assignmentsAwaiting: number;
+  assignmentsChangesRequested: number;
+  assignmentAverage?: number | null;
+}
+export interface GradeBook {
+  overall: GradeSummary;
+  courses: GradeSummary[];
+  quizzes: QuizGrade[];
+  assignments: AssignmentGrade[];
+}
+export interface QueueItem {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  lessonId: string;
+  lessonTitle: string;
+  studentId: string;
+  studentName: string;
+  status: 'SUBMITTED' | 'ACCEPTED' | 'CHANGES_REQUESTED';
+  score?: number | null;
+  excerpt: string;
+  submittedAt: string;
+  gradedAt?: string | null;
+  dueAt?: string | null;
+  late: boolean;
+  revision: number;
+}
+export interface QueueDetail {
+  item: QueueItem;
+  content: string;
+  attachmentUrl?: string | null;
+  feedback?: string | null;
+  history: {
+    id: string;
+    content: string;
+    status: string;
+    score?: number | null;
+    feedback?: string | null;
+    created_at: string;
+  }[];
+}
+export interface QueueSummary {
+  waiting: number;
+  changesRequested: number;
+  accepted: number;
+  courses: { id: string; title: string; waiting: number }[];
+}
+export interface InboxNotice {
+  id: string;
+  subject: string;
+  message: string;
+  path?: string | null;
+  kind: string;
+  read_at?: string | null;
+  created_at: string;
+}
+export interface InboxPage {
+  content: InboxNotice[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  unread: number;
 }

@@ -52,10 +52,10 @@ export default function VideoPlayer({
         if (m.url.startsWith('/api/v1/media/resources/')) blob = await fetchResource(m.url);
         else {
           const response = await fetch(safeUrl(m.url) || '', { credentials: 'omit' });
-          if (!response.ok) throw new Error('Altyazı yüklenemedi');
+          if (!response.ok) throw new Error(t('player.captionLoadFailed'));
           blob = await response.blob();
         }
-        if (blob.size > 1024 * 1024) throw new Error('Altyazı çok büyük');
+        if (blob.size > 1024 * 1024) throw new Error(t('player.captionTooLarge'));
         const url = URL.createObjectURL(new Blob([blob], { type: 'text/vtt' }));
         urls.push(url);
         if (!live) {

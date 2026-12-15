@@ -286,6 +286,53 @@ public class EnrollmentService {
           .map(enrollmentMapper::toResponse);
  }
 
+ /**
+  * Server-side filtered "my learning" list. {@code group} is ACTIVE, COMPLETED or
+  * INACTIVE (refunded/cancelled); anything else means every enrollment.
+  */
+ @Transactional(readOnly = true)
+ public Page<EnrollmentResponse> getStudentEnrollments(
+         UUID studentId,
+         String group,
+         String query,
+         Pageable pageable) {
+  List<EnrollmentStatus> statuses = switch (group == null ? "" : group.toUpperCase()) {
+   case "ACTIVE" -> List.of(EnrollmentStatus.ACTIVE);
+   case "COMPLETED" -> List.of(EnrollmentStatus.COMPLETED);
+   case "INACTIVE" -> java.util.Arrays.stream(EnrollmentStatus.values())
+           .filter(s -> s != EnrollmentStatus.ACTIVE && s != EnrollmentStatus.COMPLETED)
+           .toList();
+   default -> List.of(EnrollmentStatus.values());
+  };
+  String title = query == null ? "" : query.trim();
+  if (title.length() > 200) title = title.substring(0, 200);
+  return enrollmentRepository
+          .findByStudentIdAndStatusInAndCourseTitleContainingIgnoreCase(
+                  studentId, statuses, title, pageable)
+          .map(enrollmentMapper::toResponse);
+ }
+
+ @Transactional(readOnly = true)
+ public EnrollmentResponse findForCourse(UUID studentId, UUID courseId) {
+  return enrollmentRepository
+          .findByStudentIdAndCourseId(studentId, courseId)
+          .map(enrollmentMapper::toResponse)
+          .orElse(null);
+ }
+
+ /** Courses a student can currently learn in; used by course-service for deadlines. */
+ @Transactional(readOnly = true)
+ public List<java.util.Map<String, Object>> learnableCourses(UUID studentId) {
+  return enrollmentRepository
+          .findTop500ByStudentIdAndStatusInOrderByEnrolledAtDesc(
+                  studentId, List.of(EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED))
+          .stream()
+          .map(e -> java.util.Map.<String, Object>of(
+                  "enrollmentId", e.getId(),
+                  "courseId", e.getCourseId()))
+          .toList();
+ }
+
  @Transactional(readOnly = true)
  public boolean isEnrolled(
          UUID studentId,

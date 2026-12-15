@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { t } from './i18n';
 
 // Markdown stays compatible with saved courses; raw HTML is never executed in the preview.
 export default function RichTextEditor({
@@ -53,7 +54,7 @@ export default function RichTextEditor({
       : before + selected + after;
     const next = content.slice(0, start) + inserted + content.slice(end);
     if (next.length > maxLength) {
-      setError('Metin uzunluk sınırını aşıyor.');
+      setError(t('editor.tooLong'));
       return;
     }
     update(next);
@@ -63,33 +64,27 @@ export default function RichTextEditor({
       input.setSelectionRange(start, start + inserted.length);
     });
   }
-  const tools = [
-    ['Kalın', '**', '**'],
-    ['İtalik', '*', '*'],
-    ['Başlık', '## ', ''],
-    ['Madde işaretli liste', '- ', ''],
-    ['Numaralı liste', '1. ', ''],
-    ['Alıntı', '> ', ''],
-    ['Kod bloğu', '\n```\n', '\n```\n'],
+  // [label, before, after, line-based]
+  const tools: [string, string, string, boolean][] = [
+    [t('editor.bold'), '**', '**', false],
+    [t('editor.italic'), '*', '*', false],
+    [t('editor.heading'), '## ', '', true],
+    [t('editor.bullets'), '- ', '', true],
+    [t('editor.numbered'), '1. ', '', true],
+    [t('editor.quote'), '> ', '', true],
+    [t('editor.code'), '\n```\n', '\n```\n', false],
   ];
   return (
     <div className="rich-editor">
-      <div role="toolbar" aria-label="Metin biçimlendirme" className="form-actions rich-toolbar">
-        {tools.map(([label, before, after]) => (
+      <div role="toolbar" aria-label={t('editor.toolbar')} className="form-actions rich-toolbar">
+        {tools.map(([label, before, after, lines]) => (
           <button
             key={label}
             type="button"
             className="button secondary small"
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() =>
-              format(
-                before,
-                after,
-                'metin',
-                ['Başlık', 'Madde işaretli liste', 'Numaralı liste', 'Alıntı'].includes(label),
-              )
-            }
+            onClick={() => format(before, after, t('editor.placeholderText'), lines)}
           >
             {label}
           </button>
@@ -100,7 +95,7 @@ export default function RichTextEditor({
           disabled={disabled}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            const url = window.prompt('HTTPS bağlantısı', 'https://');
+            const url = window.prompt(t('editor.linkPrompt'), 'https://');
             if (!url) return;
             try {
               const parsed = new URL(url);
@@ -114,14 +109,14 @@ export default function RichTextEditor({
               format(
                 '[',
                 `](${url.replaceAll('(', '%28').replaceAll(')', '%29')})`,
-                'bağlantı metni',
+                t('editor.linkText'),
               );
             } catch {
-              setError('Geçerli bir HTTPS bağlantısı yazın.');
+              setError(t('editor.invalidLink'));
             }
           }}
         >
-          Bağlantı
+          {t('editor.link')}
         </button>
         <button
           type="button"
@@ -129,7 +124,7 @@ export default function RichTextEditor({
           aria-pressed={preview}
           onClick={() => setPreview(!preview)}
         >
-          Metni ön izle
+          {t('editor.preview')}
         </button>
       </div>
       <textarea
@@ -150,8 +145,8 @@ export default function RichTextEditor({
         </p>
       )}
       {preview && (
-        <div className="rich-preview markdown" role="region" aria-label="Biçimlendirilmiş metin">
-          <ReactMarkdown skipHtml>{content || 'Ön izlemek için metin yazın.'}</ReactMarkdown>
+        <div className="rich-preview markdown" role="region" aria-label={t('editor.previewRegion')}>
+          <ReactMarkdown skipHtml>{content || t('editor.previewEmpty')}</ReactMarkdown>
         </div>
       )}
     </div>

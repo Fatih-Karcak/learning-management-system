@@ -24,9 +24,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { api, body, date, lessonTypes, safeUrl } from '../api';
+import { api, body, date, lessonTypes, safeUrl, serverDate } from '../api';
 import { useAuth } from '../auth';
-import type { Certificate, Course, Enrollment, Page, Progress, Material } from '../types';
+import type { Certificate, Course, Deadline, Enrollment, Page, Progress, Material } from '../types';
 import {
   Badge,
   Cover,
@@ -39,7 +39,9 @@ import {
   Submit,
 } from '../ui';
 import VideoPlayer from '../VideoPlayer';
-import { byRecentActivity, nextLessonId } from '../learning';
+import { nextLessonId } from '../learning';
+import { t } from '../i18n';
+import { AssessmentWindow, DueText, useCourseDeadlines } from './Assessments';
 import { LessonBookmarks, LessonMaterials, Announcements } from './Platform';
 import { QuizLesson, AssignmentLesson, LessonNotes, CourseDiscussion } from './LearningFeatures';
 
@@ -50,69 +52,126 @@ const lessonIcons: Record<keyof typeof lessonTypes, LucideIcon> = {
   ASSIGNMENT: ClipboardCheck,
 };
 
+type LearningGroup = 'ACTIVE' | 'COMPLETED' | 'INACTIVE';
+const groupSort: Record<LearningGroup, string> = {
+  ACTIVE: 'recent=true',
+  COMPLETED: 'sort=completedAt,desc',
+  INACTIVE: 'sort=enrolledAt,desc',
+};
+
+/** Paged and filtered on the server, so it stays fast however many courses a student joins. */
 export function MyLearning() {
-  const [page, setPage] = useState(0);
-  const items = useQuery({
-    queryKey: ['enrollments', 'all', page],
+  const [params, setParams] = useSearchParams();
+  const group = (
+    ['ACTIVE', 'COMPLETED', 'INACTIVE'].includes(params.get('tab') || '')
+      ? params.get('tab')
+      : 'ACTIVE'
+  ) as LearningGroup;
+  const page = Math.max(0, Number(params.get('page')) || 0);
+  const q = params.get('q') || '';
+  const [query, setQuery] = useState(q);
+  const set = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  };
+  const summary = useQuery({
+    queryKey: ['enrollments', 'summary'],
     queryFn: () =>
-      api<Page<Enrollment>>(`/enrollments/my?page=${page}&size=100&sort=enrolledAt,desc`),
+      api<{ total: number; active: number; completed: number }>('/enrollments/summary'),
   });
-  const all = items.data?.content || [];
-  const groups = [
-    {
-      title: 'Devam eden kurslar',
-      list: all.filter((e) => e.status === 'ACTIVE').sort(byRecentActivity),
-    },
-    {
-      title: 'Tamamlanan kurslar',
-      list: all
-        .filter((e) => e.status === 'COMPLETED')
-        .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || '')),
-    },
-    {
-      title: 'Erişimi kapalı kayıtlar',
-      list: all.filter((e) => !['ACTIVE', 'COMPLETED'].includes(e.status)),
-    },
-  ].filter((g) => g.list.length);
+  const items = useQuery({
+    queryKey: ['enrollments', 'list', group, page, q],
+    queryFn: () =>
+      api<Page<Enrollment>>(
+        `/enrollments/my?status=${group}&page=${page}&size=12&${groupSort[group]}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+      ),
+    placeholderData: (previous) => previous,
+  });
+  const counts: Record<LearningGroup, number | undefined> = summary.data
+    ? {
+        ACTIVE: summary.data.active,
+        COMPLETED: summary.data.completed,
+        INACTIVE: summary.data.total - summary.data.active - summary.data.completed,
+      }
+    : { ACTIVE: undefined, COMPLETED: undefined, INACTIVE: undefined };
+  const none = summary.data?.total === 0;
   return (
     <>
-      <PageTitle
-        title="Öğrenim alanım"
-        description="Katıldığın tüm kurslar, ilerlemen ve tamamladıkların."
-      >
+      <PageTitle title={t('myLearning.title')} description={t('myLearning.description')}>
         <Link className="button secondary" to="/catalog">
-          <Compass size={17} /> Yeni kurs bul
+          <Compass size={17} /> {t('myLearning.findCourse')}
         </Link>
       </PageTitle>
-      {items.isPending ? (
-        <Loading />
-      ) : items.error ? (
-        <ErrorBox error={items.error} retry={() => void items.refetch()} />
-      ) : groups.length ? (
+      {summary.error && <ErrorBox error={summary.error} retry={() => void summary.refetch()} />}
+      {none ? (
+        <Empty title={t('myLearning.emptyTitle')} text={t('myLearning.emptyText')}>
+          <Link className="button primary" to="/catalog">
+            {t('welcome.explore')} <ArrowRight size={17} />
+          </Link>
+        </Empty>
+      ) : (
         <>
-          {groups.map((group) => (
-            <section key={group.title} className="learning-group">
-              <h2 className="group-title">
-                {group.title} <span>{group.list.length}</span>
-              </h2>
-              <div className="course-grid">
-                {group.list.map((e) => (
+          <div className="filter-row">
+            <div className="feature-tabs" role="group" aria-label={t('myLearning.groupFilter')}>
+              {(['ACTIVE', 'COMPLETED', 'INACTIVE'] as const)
+                .filter((key) => key !== 'INACTIVE' || !!counts.INACTIVE)
+                .map((key) => (
+                  <button
+                    key={key}
+                    className={`button ${group === key ? 'primary' : 'secondary'}`}
+                    aria-pressed={group === key}
+                    onClick={() => set({ tab: key === 'ACTIVE' ? null : key, page: null })}
+                  >
+                    {t(`myLearning.group.${key}`)}
+                    {counts[key] != null && <span className="count-pill">{counts[key]}</span>}
+                  </button>
+                ))}
+            </div>
+            <form
+              className="search-form"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                set({ q: query.trim() || null, page: null });
+              }}
+            >
+              <input
+                type="search"
+                aria-label={t('myLearning.search')}
+                placeholder={t('myLearning.search')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button className="button secondary small">{t('catalog.search')}</button>
+            </form>
+          </div>
+          {items.isPending ? (
+            <Loading />
+          ) : items.error ? (
+            <ErrorBox error={items.error} retry={() => void items.refetch()} />
+          ) : items.data.content.length ? (
+            <>
+              <div className="course-grid" aria-busy={items.isFetching}>
+                {items.data.content.map((e) => (
                   <EnrollmentCard key={e.id} enrollment={e} />
                 ))}
               </div>
-            </section>
-          ))}
-          <Pagination page={page} pages={items.data.totalPages} onChange={setPage} />
+              <Pagination
+                page={page}
+                pages={items.data.totalPages}
+                onChange={(n) => set({ page: n ? String(n) : null })}
+              />
+            </>
+          ) : (
+            <p className="empty-inline">
+              {q ? t('myLearning.noMatch', { q }) : t(`myLearning.groupEmpty.${group}`)}
+            </p>
+          )}
         </>
-      ) : (
-        <Empty
-          title="İlk adımını atmaya hazır mısın?"
-          text="Katıldığın kurslar burada görünecek. Seni heyecanlandıran bir konuyla başla."
-        >
-          <Link className="button primary" to="/catalog">
-            Kursları keşfet <ArrowRight size={17} />
-          </Link>
-        </Empty>
       )}
     </>
   );
@@ -129,10 +188,14 @@ function EnrollmentCard({ enrollment: e }: { enrollment: Enrollment }) {
         <h3>{e.courseTitle}</h3>
         <p className="instructor">{e.instructorName}</p>
         <div className="learning-progress">
-          <progress max="100" value={e.progressPercentage || 0} aria-label="Kurs ilerlemesi" />
+          <progress
+            max="100"
+            value={e.progressPercentage || 0}
+            aria-label={t('dashboard.courseProgress')}
+          />
           <small>
-            {e.completedLessons} / {e.totalLessons} ders{' '}
-            <b>%{Math.round(e.progressPercentage || 0)}</b>
+            {t('dashboard.lessonsDone', { done: e.completedLessons, total: e.totalLessons })}{' '}
+            <b>{t('grades.percent', { n: Math.round(e.progressPercentage || 0) })}</b>
           </small>
         </div>
         {open ? (
@@ -142,22 +205,22 @@ function EnrollmentCard({ enrollment: e }: { enrollment: Enrollment }) {
               to={`/learn/${e.id}`}
             >
               {e.status === 'COMPLETED'
-                ? 'Kursu gözden geçir'
+                ? t('learning.review')
                 : e.completedLessons
-                  ? 'Devam et'
-                  : 'Başla'}{' '}
+                  ? t('dashboard.continue')
+                  : t('learning.start')}{' '}
               <ArrowRight size={16} />
             </Link>
             {e.status === 'COMPLETED' && (
               <Link className="button secondary" to={`/certificates?enrollment=${e.id}`}>
-                <Award size={16} /> Sertifika
+                <Award size={16} /> {t('learning.certificate')}
               </Link>
             )}
           </div>
         ) : (
           <p className="muted">
-            Bu kayda şu anda erişilemiyor. Ayrıntılar için <Link to="/payments">ödemelerini</Link>{' '}
-            veya <Link to="/support">destek</Link> sayfasını kontrol et.
+            {t('learning.inaccessible')} <Link to="/payments">{t('route.payments')}</Link> ·{' '}
+            <Link to="/support">{t('route.support')}</Link>
           </p>
         )}
       </div>
@@ -212,6 +275,7 @@ export function Learning() {
     // Bring the new lesson into view; otherwise the student stays at the bottom of the old one.
     lessonTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  const deadlines = useCourseDeadlines(enrollment.data?.courseId);
   const materials = useQuery({
     queryKey: ['materials', enrollment.data?.courseId, lesson?.id],
     queryFn: () =>
@@ -267,25 +331,25 @@ export function Learning() {
   const e = enrollment.data!;
   if (!['ACTIVE', 'COMPLETED'].includes(e.status))
     return (
-      <Empty
-        title="Bu kurs kaydı aktif değil"
-        text="Ödeme veya iade durumunu hesabından kontrol edebilirsin."
-      >
+      <Empty title={t('learning.inactiveTitle')} text={t('learning.inactiveText')}>
         <Link to="/payments" className="button primary">
-          Ödemelerim
+          {t('route.payments')}
         </Link>
       </Empty>
     );
   return (
     <>
       <Link className="back-link" to="/my-learning">
-        <ArrowLeft size={16} /> Öğrenim alanım
+        <ArrowLeft size={16} /> {t('myLearning.title')}
       </Link>
-      <PageTitle title={e.courseTitle} description={`Eğitmen: ${e.instructorName}`}>
+      <PageTitle
+        title={e.courseTitle}
+        description={t('learning.instructor', { name: e.instructorName })}
+      >
         <div className="course-completion">
-          <strong>%{Math.round(e.progressPercentage || 0)}</strong>
+          <strong>{t('grades.percent', { n: Math.round(e.progressPercentage || 0) })}</strong>
           <span>
-            {e.completedLessons}/{e.totalLessons} ders
+            {t('dashboard.lessonsDone', { done: e.completedLessons, total: e.totalLessons })}
           </span>
           <progress value={e.progressPercentage || 0} max="100" />
         </div>
@@ -294,9 +358,9 @@ export function Learning() {
         <div className="notice success" role="status">
           <Award size={19} />
           <span>
-            Bu kursu tamamladın.{' '}
-            <Link to={`/certificates?enrollment=${e.id}`}>Sertifikanı görüntüle</Link> veya{' '}
-            <Link to={`/courses/${e.courseId}`}>kursu değerlendir</Link>.
+            {t('learning.completedNotice')}{' '}
+            <Link to={`/certificates?enrollment=${e.id}`}>{t('learning.viewCertificate')}</Link> ·{' '}
+            <Link to={`/courses/${e.courseId}`}>{t('learning.rateCourse')}</Link>
           </span>
         </div>
       )}
@@ -347,15 +411,18 @@ export function Learning() {
               )}
               {lesson.type === 'VIDEO' && !lesson.videoUrl && (
                 <p role="status" className="notice">
-                  Bu derse henüz video bağlanmamış. Eğitmenin videoyu derse eklemesi gerekiyor.
+                  {t('learning.noVideo')}
                 </p>
               )}
               <div className="prose">
                 <ReactMarkdown>
-                  {lesson.content || (lesson.videoUrl ? '' : 'Bu derse henüz içerik eklenmemiş.')}
+                  {lesson.content || (lesson.videoUrl ? '' : t('learning.noContent'))}
                 </ReactMarkdown>
               </div>
               {!!playbackError && <ErrorBox error={playbackError} />}
+              {(lesson.type === 'QUIZ' || lesson.type === 'ASSIGNMENT') && (
+                <AssessmentWindow courseId={e.courseId} lessonId={lesson.id} type={lesson.type} />
+              )}
               {lesson.type === 'QUIZ' && (
                 <QuizLesson
                   key={lesson.id}
@@ -378,7 +445,7 @@ export function Learning() {
               <div className="lesson-footer">
                 {current?.status === 'COMPLETED' ? (
                   <span className="success-text">
-                    <CheckCircle2 size={18} /> Ders tamamlandı
+                    <CheckCircle2 size={18} /> {t('learning.lessonDone')}
                   </span>
                 ) : lesson.type === 'ARTICLE' ? (
                   <button
@@ -393,17 +460,17 @@ export function Learning() {
                     }
                   >
                     {lessonIndex + 1 < lessons.length
-                      ? 'Tamamla ve sonraki derse geç'
-                      : 'Okudum, tamamla'}{' '}
+                      ? t('learning.completeAndNext')
+                      : t('learning.completeLast')}{' '}
                     <CheckCircle2 size={17} />
                   </button>
                 ) : (
                   <p className="muted">
                     {lesson.type === 'VIDEO'
-                      ? 'İzleme konumun kaydedilir. Videonun %90’ı izlenince ders otomatik tamamlanır.'
+                      ? t('learning.videoRule')
                       : lesson.type === 'QUIZ'
-                        ? 'Geçme puanına ulaştığında ders tamamlanır.'
-                        : 'Ödevin eğitmen tarafından kabul edilince ders tamamlanır.'}
+                        ? t('learning.quizRule')
+                        : t('learning.assignmentRule')}
                   </p>
                 )}
                 <div className="lesson-pager">
@@ -412,7 +479,7 @@ export function Learning() {
                       className="button secondary"
                       onClick={() => openLesson(lessons[lessonIndex - 1].id)}
                     >
-                      <ArrowLeft size={16} /> Önceki ders
+                      <ArrowLeft size={16} /> {t('learning.previousLesson')}
                     </button>
                   )}
                   {lessonIndex + 1 < lessons.length && (
@@ -420,7 +487,7 @@ export function Learning() {
                       className={`button ${current?.status === 'COMPLETED' ? 'primary' : 'secondary'}`}
                       onClick={() => openLesson(lessons[lessonIndex + 1].id)}
                     >
-                      Sonraki ders <ArrowRight size={16} />
+                      {t('learning.nextLesson')} <ArrowRight size={16} />
                     </button>
                   )}
                 </div>
@@ -430,7 +497,7 @@ export function Learning() {
                 tabs={[
                   {
                     id: 'notes',
-                    label: 'Notlarım',
+                    label: t('learning.tabNotes'),
                     content: (
                       <>
                         {lesson.type === 'VIDEO' && lesson.videoUrl && (
@@ -455,12 +522,12 @@ export function Learning() {
                   },
                   {
                     id: 'resources',
-                    label: 'Kaynaklar',
+                    label: t('learning.tabResources'),
                     content: <LessonMaterials courseId={e.courseId} lessonId={lesson.id} />,
                   },
                   {
                     id: 'questions',
-                    label: 'Soru-cevap',
+                    label: t('learning.tabQuestions'),
                     content: (
                       <CourseDiscussion
                         courseId={e.courseId}
@@ -471,18 +538,18 @@ export function Learning() {
                   },
                   {
                     id: 'announcements',
-                    label: 'Duyurular',
+                    label: t('learning.tabAnnouncements'),
                     content: <Announcements courseId={e.courseId} />,
                   },
                 ]}
               />
             </>
           ) : (
-            <Empty title="Dersler hazırlanıyor" text="Dersler eklendiğinde burada görünecek." />
+            <Empty title={t('learning.noLessonsTitle')} text={t('learning.noLessonsText')} />
           )}
         </section>
         <aside className="lesson-sidebar panel">
-          <h3>Kurs içeriği</h3>
+          <h3>{t('learning.contents')}</h3>
           {course.data?.sections?.map((section) => (
             <div className="lesson-group" key={section.id}>
               <h4>
@@ -508,12 +575,18 @@ export function Learning() {
                     aria-current={l.id === lesson?.id ? 'step' : undefined}
                     onClick={() => openLesson(l.id)}
                   >
-                    <Icon size={17} aria-label={done ? 'Tamamlandı' : undefined} />
+                    <Icon size={17} aria-label={done ? t('status.COMPLETED') : undefined} />
                     <span>
                       {l.title}
                       <small>
                         {lessonTypes[l.type]}
-                        {l.durationSeconds ? ` · ${Math.ceil(l.durationSeconds / 60)} dk` : ''}
+                        {l.durationSeconds
+                          ? ` · ${t('common.minutesShort', { n: Math.ceil(l.durationSeconds / 60) })}`
+                          : ''}
+                        <DueMark
+                          deadline={deadlines.data?.find((d) => d.lessonId === l.id)}
+                          done={done}
+                        />
                       </small>
                     </span>
                   </button>
@@ -524,6 +597,16 @@ export function Learning() {
         </aside>
       </div>
     </>
+  );
+}
+/** Small due line under a quiz or assignment in the course outline. */
+function DueMark({ deadline, done }: { deadline?: Deadline; done: boolean }) {
+  if (!deadline?.dueAt || done) return null;
+  const overdue = serverDate(deadline.dueAt).getTime() < Date.now();
+  return (
+    <span className={`due-mark ${overdue ? 'overdue' : ''}`}>
+      <DueText dueAt={deadline.dueAt} />
+    </span>
   );
 }
 type LessonTool = { id: string; label: string; content: ReactNode };
@@ -543,7 +626,7 @@ function LessonTools({ tabs }: { tabs: LessonTool[] }) {
   };
   return (
     <div className="lesson-tools">
-      <div className="tab-list" role="tablist" aria-label="Ders araçları">
+      <div className="tab-list" role="tablist" aria-label={t('learning.tools')}>
         {tabs.map((tab, index) => (
           <button
             key={tab.id}
@@ -597,7 +680,7 @@ function CertificateView({ certificate: c }: { certificate: Certificate }) {
     <>
       <div className="certificate-art">
         <Award size={52} />
-        <span className="eyebrow">BAŞARI SERTİFİKASI</span>
+        <span className="eyebrow">{t('cert.eyebrow')}</span>
         <h2>{c.courseTitle}</h2>
         <p>{c.studentName}</p>
         <small>
@@ -613,14 +696,14 @@ function CertificateView({ certificate: c }: { certificate: Certificate }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Download size={17} /> PDF indir
+            <Download size={17} /> {t('cert.downloadPdf')}
           </a>
         )}
         <Link
           className="button secondary"
           to={`/certificates/verify/${encodeURIComponent(c.verificationCode)}`}
         >
-          <ShieldCheck size={17} /> Doğrula
+          <ShieldCheck size={17} /> {t('cert.verify')}
         </Link>
       </div>
     </>
@@ -635,7 +718,10 @@ export function Certificates() {
   const enrollmentId = params.get('enrollment');
   const enrolled = useQuery({
     queryKey: ['cert-enrollments', page],
-    queryFn: () => api<Page<Enrollment>>(`/enrollments/my?size=12&page=${page}`),
+    queryFn: () =>
+      api<Page<Enrollment>>(
+        `/enrollments/my?status=COMPLETED&size=12&page=${page}&sort=completedAt,desc`,
+      ),
     enabled: !!session && !code && !enrollmentId,
   });
   const verified = useQuery({
@@ -653,9 +739,9 @@ export function Certificates() {
   return (
     <>
       <PageTitle
-        eyebrow="EMEĞİNİN KARŞILIĞI"
-        title="Öğrendiklerini görünür kıl."
-        description="Başarılarını keşfet, sertifikanı indir veya bir sertifikayı doğrula."
+        eyebrow={t('cert.pageEyebrow')}
+        title={t('cert.pageTitle')}
+        description={t('cert.pageDescription')}
       />
       {code ? (
         <section className="panel narrow">
@@ -667,14 +753,14 @@ export function Certificates() {
             verified.data && (
               <>
                 <div className="notice success">
-                  <ShieldCheck size={20} /> Sertifika doğrulandı.
+                  <ShieldCheck size={20} /> {t('cert.verified')}
                 </div>
                 <CertificateView certificate={verified.data} />
               </>
             )
           )}
           <Link className="back-link" to="/certificates">
-            <ArrowLeft size={16} /> Sertifikalara dön
+            <ArrowLeft size={16} /> {t('cert.back')}
           </Link>
         </section>
       ) : (
@@ -689,19 +775,14 @@ export function Certificates() {
             ) : (
               <>
                 <div className="certificate-grid">
-                  {enrolled.data?.content
-                    .filter((e) => e.status === 'COMPLETED')
-                    .map((e) => (
-                      <CertificateCard key={e.id} enrollmentId={e.id} />
-                    ))}
+                  {enrolled.data?.content.map((e) => (
+                    <CertificateCard key={e.id} enrollmentId={e.id} />
+                  ))}
                 </div>
-                {!enrolled.data?.content.some((e) => e.status === 'COMPLETED') && (
-                  <Empty
-                    title="Bir başarı hikâyesi yazılıyor."
-                    text="Tamamladığın kursların sertifikaları burada yer alacak. Kaldığın yerden devam et."
-                  >
+                {!enrolled.data?.content.length && (
+                  <Empty title={t('cert.emptyTitle')} text={t('cert.emptyText')}>
                     <Link to="/my-learning" className="button primary">
-                      Öğrenim alanına git
+                      {t('cert.goLearning')}
                     </Link>
                   </Empty>
                 )}
@@ -712,13 +793,13 @@ export function Certificates() {
           <section className="panel verify-panel">
             <ShieldCheck size={32} />
             <div>
-              <h2>Sertifika doğrula</h2>
-              <p>Bir sertifikanın geçerliliğini doğrulama koduyla kontrol et.</p>
+              <h2>{t('cert.verifyTitle')}</h2>
+              <p>{t('cert.verifyText')}</p>
               <form onSubmit={verify}>
-                <Field label="Doğrulama kodu">
-                  <input name="code" required placeholder="Sertifikanın üzerindeki kod" />
+                <Field label={t('cert.code')}>
+                  <input name="code" required placeholder={t('cert.codePlaceholder')} />
                 </Field>
-                <Submit busy={false}>Sertifikayı doğrula</Submit>
+                <Submit busy={false}>{t('cert.verifySubmit')}</Submit>
               </form>
             </div>
           </section>

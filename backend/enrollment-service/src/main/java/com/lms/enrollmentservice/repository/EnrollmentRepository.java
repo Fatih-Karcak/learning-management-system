@@ -28,6 +28,16 @@ public interface EnrollmentRepository
     Page<Enrollment> findByStudentId(
             UUID studentId, Pageable pageable);
 
+    Page<Enrollment> findByStudentIdAndStatusInAndCourseTitleContainingIgnoreCase(
+            UUID studentId,
+            List<EnrollmentStatus> statuses,
+            String title,
+            Pageable pageable);
+
+    List<Enrollment> findTop500ByStudentIdAndStatusInOrderByEnrolledAtDesc(
+            UUID studentId,
+            List<EnrollmentStatus> statuses);
+
     Page<Enrollment> findByStudentIdAndStatus(
             UUID studentId,
             EnrollmentStatus status,

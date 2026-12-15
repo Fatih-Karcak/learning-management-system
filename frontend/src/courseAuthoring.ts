@@ -1,9 +1,10 @@
 import type { Workspace } from './types';
+import { t } from './i18n';
 
 export function duplicateLesson(workspace: Workspace, lessonId: string): string {
   const doc = workspace.document;
   const section = doc.course.sections?.find((s) => s.lessons.some((l) => l.id === lessonId));
-  if (!section) throw new Error('Kopyalanacak ders bulunamadı.');
+  if (!section) throw new Error(t('editor.copyMissing'));
   const index = section.lessons.findIndex((l) => l.id === lessonId);
   const copy = structuredClone(section.lessons[index]);
   copy.id = crypto.randomUUID();

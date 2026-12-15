@@ -432,26 +432,79 @@ public class CourseService {
         UUID instructorId,
         Pageable pageable
     ) {
+        return getOwnCourses(instructorId, null, null, pageable);
+    }
+
+    /**
+     * The studio list, filtered on the server. {@code group} is REVISION (sent back with admin
+     * feedback), DRAFT, PENDING_REVIEW, PUBLISHED or ARCHIVED; anything else lists every course.
+     */
+    public Page<CourseSummaryResponse> getOwnCourses(
+        UUID instructorId,
+        String group,
+        String query,
+        Pageable pageable
+    ) {
         var shared = jdbc.queryForList(
             "select course_id from course_collaborators where user_id=? and status='ACCEPTED'",
             UUID.class,
             instructorId
         );
-        if (shared.isEmpty()) return courseRepository
+        String title = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        String g = group == null ? "" : group.toUpperCase(java.util.Locale.ROOT);
+        if (shared.isEmpty() && title.isEmpty() && !java.util.Set.of(
+            "REVISION", "DRAFT", "PENDING_REVIEW", "PUBLISHED", "ARCHIVED"
+        ).contains(g)) return courseRepository
             .findByInstructorId(instructorId, pageable)
             .map(courseMapper::toSummaryResponse);
         return courseRepository
             .findAll(
-                (root, query, cb) ->
-                    shared.isEmpty()
-                        ? cb.equal(root.get("instructorId"), instructorId)
-                        : cb.or(
-                              cb.equal(root.get("instructorId"), instructorId),
-                              root.get("id").in(shared)
-                          ),
+                (root, q, cb) -> {
+                    var mine = cb.equal(root.get("instructorId"), instructorId);
+                    var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+                    predicates.add(shared.isEmpty() ? mine : cb.or(mine, root.get("id").in(shared)));
+                    var status = root.get("status");
+                    var feedback = root.<String>get("reviewFeedback");
+                    switch (g) {
+                        case "REVISION" -> {
+                            predicates.add(cb.isNotNull(feedback));
+                            predicates.add(cb.notEqual(feedback, ""));
+                            predicates.add(status.in(com.lms.courseservice.domain.enums.CourseStatus.DRAFT));
+                        }
+                        case "DRAFT" -> {
+                            predicates.add(cb.equal(status, com.lms.courseservice.domain.enums.CourseStatus.DRAFT));
+                            predicates.add(cb.or(cb.isNull(feedback), cb.equal(feedback, "")));
+                        }
+                        case "PENDING_REVIEW", "PUBLISHED", "ARCHIVED" -> predicates.add(
+                            cb.equal(status, com.lms.courseservice.domain.enums.CourseStatus.valueOf(g))
+                        );
+                        default -> {}
+                    }
+                    if (!title.isEmpty()) predicates.add(
+                        cb.like(cb.lower(root.get("title")), "%" + title.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", '\\')
+                    );
+                    return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+                },
                 pageable
             )
             .map(courseMapper::toSummaryResponse);
+    }
+
+    /** Counts for the studio header; one query, independent of how many courses there are. */
+    public java.util.Map<String, Object> ownCourseSummary(UUID instructorId) {
+        return jdbc.queryForMap(
+            "select count(*) total," +
+                "count(*) filter(where status='PUBLISHED') published," +
+                "count(*) filter(where status='DRAFT' and coalesce(review_feedback,'')='') draft," +
+                "count(*) filter(where status='DRAFT' and coalesce(review_feedback,'')<>'') revision," +
+                "count(*) filter(where status='PENDING_REVIEW') pending_review," +
+                "count(*) filter(where status='ARCHIVED') archived," +
+                "coalesce(sum(total_enrollments),0) students," +
+                "avg(average_rating) filter(where status='PUBLISHED' and total_reviews>0) average_rating " +
+                "from courses where instructor_id=? or id in (select course_id from course_collaborators where user_id=? and status='ACCEPTED')",
+            instructorId,
+            instructorId
+        );
     }
 
     @Transactional(readOnly = true)

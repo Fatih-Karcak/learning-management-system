@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import type { InboxPage } from '../types';
 import { api, body, date } from '../api';
 import { useAuth } from '../auth';
 import { ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
@@ -56,6 +57,16 @@ export default function Security() {
       }),
     onSuccess: setSetup,
   });
+  /** Every in-app notice, page by page (the inbox API is paginated). */
+  async function allNotices() {
+    const notices: unknown[] = [];
+    for (let page = 0; page < 100; page++) {
+      const result = await api<InboxPage>(`/notifications/inbox?page=${page}&size=50`);
+      notices.push(...result.content);
+      if (page + 1 >= result.totalPages) break;
+    }
+    return notices;
+  }
   async function download() {
     setExporting(true);
     setExportError(null);
@@ -64,7 +75,7 @@ export default function Security() {
         api('/users/me/export'),
         api('/enrollments/learning/export'),
         api('/courses/learning/export'),
-        api('/notifications/inbox'),
+        allNotices(),
       ]);
       const blob = new Blob(
         [
@@ -90,14 +101,11 @@ export default function Security() {
   }
   return (
     <>
-      <PageTitle
-        title="Güvenlik ve tercihler"
-        description="Oturumlarını, doğrulamanı ve kişisel verilerini yönet."
-      />
+      <PageTitle title={t('security.title')} description={t('security.description')} />
       {change.error && <ErrorBox error={change.error} />}{' '}
-      {change.isSuccess && <Success>İşlem kaydedildi.</Success>}
+      {change.isSuccess && <Success>{t('security.saved')}</Success>}
       <section className="panel">
-        <h2>Çalışma ve bildirim tercihleri</h2>
+        <h2>{t('security.prefsTitle')}</h2>
         {preferences.isPending ? (
           <Loading />
         ) : preferences.error ? (
@@ -119,7 +127,7 @@ export default function Security() {
               });
             }}
           >
-            <Field label="Haftalık video çalışma hedefi (dakika)">
+            <Field label={t('security.weeklyTarget')}>
               <input
                 name="target"
                 type="number"
@@ -135,7 +143,7 @@ export default function Security() {
                 type="checkbox"
                 defaultChecked={preferences.data?.learningEmails}
               />{' '}
-              Öğrenmeyle ilgili e-postalar
+              {t('security.learningEmails')}
             </label>
             <label className="checkbox-field">
               <input
@@ -143,16 +151,16 @@ export default function Security() {
                 type="checkbox"
                 defaultChecked={preferences.data?.announcements}
               />{' '}
-              Kurs duyurularını e-posta ile al
+              {t('security.announcementEmails')}
             </label>
-            <p className="muted">Güvenlik e-postaları bu tercihlerden bağımsız gönderilir.</p>
-            <Submit busy={change.isPending}>Tercihleri kaydet</Submit>
+            <p className="muted">{t('security.securityEmails')}</p>
+            <Submit busy={change.isPending}>{t('security.savePrefs')}</Submit>
           </form>
         )}
       </section>
       <section className="panel">
-        <h2>İki aşamalı doğrulama</h2>
-        <p>Doğrulama uygulamandaki tek kullanımlık kod, girişte parolana ek olarak istenir.</p>
+        <h2>{t('security.mfaTitle')}</h2>
+        <p>{t('security.mfaText')}</p>
         {mfa.error && <ErrorBox error={mfa.error} />}{' '}
         {mfa.data?.enabled ? (
           <form
@@ -167,8 +175,8 @@ export default function Security() {
               );
             }}
           >
-            <p className="notice success">İki aşamalı doğrulama açık.</p>
-            <Field label="Uygulamadaki doğrulama kodu">
+            <p className="notice success">{t('security.mfaOn')}</p>
+            <Field label={t('security.mfaCode')}>
               <input
                 name="code"
                 required
@@ -177,7 +185,7 @@ export default function Security() {
                 autoComplete="one-time-code"
               />
             </Field>
-            <Submit busy={change.isPending}>Doğrulamayı kapat ve çıkış yap</Submit>
+            <Submit busy={change.isPending}>{t('security.mfaDisable')}</Submit>
           </form>
         ) : setup ? (
           <form
@@ -187,9 +195,9 @@ export default function Security() {
               change.mutate({ path: '/users/me/mfa/confirm', data: { code: f.get('code') } });
             }}
           >
-            <p>Doğrulama uygulamana aşağıdaki anahtarı ekle. Anahtarı güvenli bir yerde sakla.</p>
+            <p>{t('security.mfaKey')}</p>
             <code className="mfa-secret">{setup.secret}</code>
-            <Field label="Uygulamanın ürettiği kod">
+            <Field label={t('security.mfaGenerated')}>
               <input
                 name="code"
                 required
@@ -198,7 +206,7 @@ export default function Security() {
                 autoComplete="one-time-code"
               />
             </Field>
-            <Submit busy={change.isPending}>Doğrulamayı etkinleştir</Submit>
+            <Submit busy={change.isPending}>{t('security.mfaEnable')}</Submit>
           </form>
         ) : (
           <form
@@ -208,21 +216,24 @@ export default function Security() {
               enroll.mutate(String(f.get('password')));
             }}
           >
-            <Field label="Mevcut parolan">
+            <Field label={t('security.currentPassword')}>
               <input name="password" type="password" autoComplete="current-password" required />
             </Field>
-            <Submit busy={enroll.isPending}>Doğrulama kurulumu başlat</Submit>
+            <Submit busy={enroll.isPending}>{t('security.mfaStart')}</Submit>
           </form>
         )}
         {enroll.error && <ErrorBox error={enroll.error} />}
       </section>
       <section className="panel">
-        <h2>Açık oturumlar</h2>
+        <h2>{t('security.sessions')}</h2>
         {sessions.error && <ErrorBox error={sessions.error} />}{' '}
         {sessions.data?.map((s) => (
           <article key={s.id} className="lesson-row">
             <span>
-              {date(s.created_at)} tarihinde açıldı · Son yenileme {date(s.last_seen_at)}
+              {t('security.sessionLine', {
+                opened: date(s.created_at),
+                seen: date(s.last_seen_at),
+              })}
             </span>
             <button
               className="button secondary small"
@@ -231,7 +242,7 @@ export default function Security() {
                 change.mutate({ path: `/users/me/sessions/${s.id}`, method: 'DELETE' })
               }
             >
-              Oturumu kapat
+              {t('security.endSession')}
             </button>
           </article>
         ))}
@@ -246,12 +257,12 @@ export default function Security() {
             )
           }
         >
-          Tüm oturumları kapat
+          {t('security.endAll')}
         </button>
       </section>
       {!session?.user.emailVerified && (
         <section className="panel">
-          <h2>E-posta doğrulama</h2>
+          <h2>{t('security.emailVerify')}</h2>
           <button
             className="button secondary"
             onClick={() =>
@@ -261,29 +272,22 @@ export default function Security() {
               })
             }
           >
-            Doğrulama bağlantısını yeniden gönder
+            {t('security.resend')}
           </button>
         </section>
       )}
       <section className="panel">
-        <h2>Kişisel veriler</h2>
+        <h2>{t('security.personalData')}</h2>
         <button className="button secondary" disabled={exporting} onClick={() => void download()}>
-          {exporting ? 'Veriler hazırlanıyor…' : 'Verilerimi JSON olarak indir'}
+          {exporting ? t('security.exporting') : t('security.export')}
         </button>
         {!!exportError && <ErrorBox error={exportError} />}
-        <p>
-          Hesap silme talebi hesabını hemen kapatır. Destek ekibi, saklama zorunluluklarını ve kurs
-          sahipliğini kontrol ederek kişisel verilerini silme sürecini yürütür.
-        </p>
+        <p>{t('security.deletionText')}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            if (
-              window.confirm(
-                'Hesabın kapatılacak ve açık oturumların sonlandırılacak. Silme talebi gönderilsin mi?',
-              )
-            )
+            if (window.confirm(t('security.confirmDeletion')))
               change.mutate(
                 { path: '/users/me/erasure', data: { password: f.get('password') } },
                 {
@@ -292,12 +296,12 @@ export default function Security() {
               );
           }}
         >
-          <Field label="Silme talebi için mevcut parolan">
+          <Field label={t('security.deletionPassword')}>
             <input name="password" required type="password" autoComplete="current-password" />
           </Field>
-          <Submit busy={change.isPending}>Hesabımı kapat ve silme talebi oluştur</Submit>
+          <Submit busy={change.isPending}>{t('security.deletionSubmit')}</Submit>
         </form>
-        <Link to="/support">Destek ekibine ulaş</Link>
+        <Link to="/support">{t('security.contactSupport')}</Link>
       </section>
     </>
   );

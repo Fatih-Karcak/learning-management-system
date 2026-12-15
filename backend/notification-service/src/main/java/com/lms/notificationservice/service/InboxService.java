@@ -109,17 +109,80 @@ public class InboxService {
         );
     }
 
-    public List<Map<String, Object>> inbox(UUID user) {
-        return jdbc.queryForList(
-            "select * from notification_inbox where user_id=? order by created_at desc limit 200",
+    /** Notification kinds grouped into the categories the inbox can be filtered by. */
+    static final Map<String, List<String>> CATEGORIES = Map.of(
+        "ASSESSMENTS", List.of("ASSIGNMENT_GRADED", "ASSIGNMENT_SUBMITTED"),
+        "COURSES", List.of("ANNOUNCEMENT", "COURSE_PUBLISHED"),
+        "DISCUSSIONS", List.of("QUESTION_REPLY")
+    );
+
+    public record InboxPage(
+        List<Map<String, Object>> content,
+        int page,
+        int size,
+        long totalElements,
+        int totalPages,
+        long unread
+    ) {}
+
+    public InboxPage inbox(UUID user, int page, int size, boolean unreadOnly, String category) {
+        int safeSize = Math.min(50, Math.max(1, size));
+        int safePage = Math.max(0, page);
+        var where = new StringBuilder(" where user_id=?");
+        var args = new ArrayList<Object>(List.of(user));
+        if (unreadOnly) where.append(" and read_at is null");
+        if (category != null && !category.isBlank() && !"ALL".equals(category)) {
+            var kinds = CATEGORIES.get(category);
+            if ("OTHER".equals(category)) {
+                var known = CATEGORIES.values().stream().flatMap(List::stream).toList();
+                where.append(" and kind not in (").append(String.join(",", Collections.nCopies(known.size(), "?"))).append(")");
+                args.addAll(known);
+            } else if (kinds == null) throw new IllegalArgumentException("Geçersiz bildirim kategorisi");
+            else {
+                where.append(" and kind in (").append(String.join(",", Collections.nCopies(kinds.size(), "?"))).append(")");
+                args.addAll(kinds);
+            }
+        }
+        long total = jdbc.queryForObject("select count(*) from notification_inbox" + where, Long.class, args.toArray());
+        var pageArgs = new ArrayList<>(args);
+        pageArgs.add(safeSize);
+        pageArgs.add((long) safePage * safeSize);
+        var rows = jdbc.queryForList(
+            "select id,subject,message,path,kind,read_at,created_at from notification_inbox" +
+                where +
+                " order by created_at desc,id limit ? offset ?",
+            pageArgs.toArray()
+        );
+        return new InboxPage(
+            rows,
+            safePage,
+            safeSize,
+            total,
+            (int) Math.ceil(total / (double) safeSize),
+            unreadCount(user)
+        );
+    }
+
+    public long unreadCount(UUID user) {
+        Long count = jdbc.queryForObject(
+            "select count(*) from notification_inbox where user_id=? and read_at is null",
+            Long.class,
             user
         );
+        return count == null ? 0 : count;
     }
 
     public void read(UUID user, UUID id) {
         jdbc.update(
             "update notification_inbox set read_at=coalesce(read_at,now()) where id=? and user_id=?",
             id,
+            user
+        );
+    }
+
+    public int readAll(UUID user) {
+        return jdbc.update(
+            "update notification_inbox set read_at=now() where user_id=? and read_at is null",
             user
         );
     }

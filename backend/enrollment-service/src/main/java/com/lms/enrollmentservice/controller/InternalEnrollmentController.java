@@ -20,6 +20,10 @@ private final EnrollmentService enrollmentService;
 public ResponseEntity<ApiResponse<Boolean>> verify(@PathVariable UUID enrollmentId,@RequestParam UUID courseId,@RequestParam UUID studentId){
     return ResponseEntity.ok(ApiResponse.success(enrollmentService.verifyEnrollment(enrollmentId,courseId,studentId),"Başarılı"));
 }
+@GetMapping("/students/{studentId}/courses")
+public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String,Object>>>> learnableCourses(@PathVariable UUID studentId){
+    return ResponseEntity.ok(ApiResponse.success(enrollmentService.learnableCourses(studentId),"Başarılı"));
+}
 @GetMapping("/course/{courseId}/check")
 public ResponseEntity<ApiResponse<Boolean>> checkEnrollment(@PathVariable UUID courseId,@RequestParam UUID studentId){
     return ResponseEntity.ok(ApiResponse.success(enrollmentService.isEnrolled(studentId,courseId),"başarılı"));

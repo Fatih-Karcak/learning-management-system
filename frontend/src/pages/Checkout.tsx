@@ -7,7 +7,7 @@ import { ArrowLeft, LockKeyhole } from 'lucide-react';
 import { api, body, money } from '../api';
 import type { Course, Payment, PaymentIntent } from '../types';
 import { Cover, ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
-import { getLocale } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { resolvedTheme, useThemeChoice } from '../preferences';
 
 function PaymentForm({ courseId, paymentId }: { courseId: string; paymentId: string }) {
@@ -29,7 +29,7 @@ function PaymentForm({ courseId, paymentId }: { courseId: string; paymentId: str
         },
         redirect: 'if_required',
       });
-      if (result.error) throw new Error(result.error.message || 'Ödeme tamamlanamadı.');
+      if (result.error) throw new Error(result.error.message || t('checkout.failed'));
       navigate(`/checkout/${courseId}?payment=${encodeURIComponent(paymentId)}`, { replace: true });
     } catch (e) {
       setError(e);
@@ -42,7 +42,7 @@ function PaymentForm({ courseId, paymentId }: { courseId: string; paymentId: str
       <PaymentElement />
       {!!error && <ErrorBox error={error} />}
       <div className="form-actions">
-        <Submit busy={busy || !stripe}>Güvenli ödemeyi tamamla</Submit>
+        <Submit busy={busy || !stripe}>{t('checkout.pay')}</Submit>
       </div>
     </form>
   );
@@ -59,30 +59,20 @@ function PaymentStatus({ paymentId }: { paymentId: string }) {
   if (payment.data?.status === 'COMPLETED')
     return (
       <>
-        <Success>Ödemeniz doğrulandı. Kurs kaydınız hazırlanıyor.</Success>
-        <p>Kursunuz kısa süre içinde öğrenim alanınıza eklenecek.</p>
+        <Success>{t('checkout.verified')}</Success>
+        <p>{t('checkout.soon')}</p>
         <Link className="button primary" to="/my-learning">
-          Öğrenim alanına git
+          {t('checkout.goLearning')}
         </Link>
       </>
     );
   if (['FAILED', 'CANCELLED'].includes(payment.data?.status || ''))
-    return (
-      <ErrorBox
-        error={
-          new Error(
-            'Ödeme tamamlanamadı. Ödemeler sayfasından işlem durumunu kontrol edebilirsiniz.',
-          )
-        }
-      />
-    );
+    return <ErrorBox error={new Error(t('checkout.failedCheck'))} />;
   return (
     <>
-      <div className="notice warning">
-        Ödeme sonucu bekleniyor. Banka onayı geldikten sonra kurs kaydınız oluşturulacak.
-      </div>
+      <div className="notice warning">{t('checkout.pending')}</div>
       <Link className="button secondary" to="/payments">
-        Ödemelerimi görüntüle
+        {t('checkout.viewPayments')}
       </Link>
     </>
   );
@@ -111,10 +101,7 @@ export default function Checkout() {
         method: 'POST',
         body: body({ courseId, couponCode: String(f.get('couponCode') || '').trim() || undefined }),
       });
-      if (!result.clientSecret)
-        throw new Error(
-          'Ödeme bilgileri oluşturulamadı. Ödemeler sayfasından işlem durumunu kontrol edin.',
-        );
+      if (!result.clientSecret) throw new Error(t('checkout.intentFailed'));
       setIntent(result);
     } catch (e) {
       setError(e);
@@ -128,25 +115,22 @@ export default function Checkout() {
   return (
     <>
       <Link className="back-link" to={`/courses/${courseId}`}>
-        <ArrowLeft size={16} /> Kursa dön
+        <ArrowLeft size={16} /> {t('checkout.back')}
       </Link>
       <PageTitle
-        eyebrow="BİR ADIM DAHA YAKIN"
-        title="Öğrenmeye yatırım yap."
-        description="Ödemen onaylandığında kursun öğrenim alanına eklenecek."
+        eyebrow={t('checkout.eyebrow')}
+        title={t('checkout.title')}
+        description={t('checkout.description')}
       />
       <div className="checkout-layout">
         <section className="panel">
           <h2>
-            <LockKeyhole size={20} /> Güvenli ödeme
+            <LockKeyhole size={20} /> {t('checkout.secure')}
           </h2>
           {paymentId ? (
             <PaymentStatus paymentId={paymentId} />
           ) : !key ? (
-            <div className="notice warning">
-              Kartla ödeme şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin veya eğitim
-              sağlayıcısıyla iletişime geçin.
-            </div>
+            <div className="notice warning">{t('checkout.unavailable')}</div>
           ) : intent?.clientSecret && stripe ? (
             <Elements
               stripe={stripe}
@@ -169,17 +153,12 @@ export default function Checkout() {
             </Elements>
           ) : (
             <form onSubmit={begin}>
-              {c.price === 0 && (
-                <p className="notice warning">
-                  Bu kurs ücretsiz olarak listeleniyor. Katılım, sağlayıcının ödeme ve kayıt
-                  doğrulamasına bağlıdır.
-                </p>
-              )}
-              <Field label="Kupon kodu (isteğe bağlı)">
-                <input name="couponCode" placeholder="Kupon kodun varsa gir" />
+              {c.price === 0 && <p className="notice warning">{t('checkout.freeNote')}</p>}
+              <Field label={t('checkout.coupon')}>
+                <input name="couponCode" placeholder={t('checkout.couponPlaceholder')} />
               </Field>
               {!!error && <ErrorBox error={error} />}
-              <Submit busy={busy}>Ödeme adımına geç</Submit>
+              <Submit busy={busy}>{t('checkout.next')}</Submit>
             </form>
           )}
         </section>
@@ -188,12 +167,12 @@ export default function Checkout() {
           <h3>{c.title}</h3>
           <p>{c.instructorName}</p>
           <div className="order-total">
-            <span>Toplam</span>
+            <span>{t('checkout.total')}</span>
             <strong>
               {intent ? money(intent.amount, intent.currency) : money(c.discountPrice ?? c.price)}
             </strong>
           </div>
-          <small>Kart bilgilerin Stripe tarafından güvenle işlenir.</small>
+          <small>{t('checkout.stripe')}</small>
         </aside>
       </div>
     </>

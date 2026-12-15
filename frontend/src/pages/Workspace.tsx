@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import { api, body, levels, lessonTypes } from '../api';
+import { api, body, dateTime, levels, lessonTypes } from '../api';
+import { t } from '../i18n';
+import { DeadlineManager } from './Assessments';
 import type { Course, Category, Lesson, Quiz, Media, Page, Material, Workspace } from '../types';
 import { Badge, ErrorBox, Field, Loading, Modal, PageTitle, Success } from '../ui';
 import VideoPlayer from '../VideoPlayer';
@@ -98,8 +100,8 @@ export default function CourseWorkspace({
       if (kind === 'submit')
         return api<Workspace>(`${path}/submit?revision=${workspace!.revision}`, { method: 'POST' });
       if (kind === 'withdraw') return api<Workspace>(`${path}/withdraw`, { method: 'POST' });
-      const reason = kind === 'reject' ? window.prompt('Düzeltme gerekçesi') : null;
-      if (kind === 'reject' && !reason) throw new Error('Gerekçe gerekli.');
+      const reason = kind === 'reject' ? window.prompt(t('workspace.rejectReason')) : null;
+      if (kind === 'reject' && !reason) throw new Error(t('workspace.reasonRequired'));
       return api<Workspace>(
         `/courses/admin/${courseId}/workspace/decision?revision=${workspace!.revision}`,
         {
@@ -199,22 +201,22 @@ export default function CourseWorkspace({
   return (
     <>
       <Link className="back-link" to={review ? '/admin/courses' : '/instructor'}>
-        ← {review ? 'İncelemeler' : 'Kurslarım'}
+        ← {review ? t('workspace.reviews') : t('route.myCourses')}
       </Link>
       <PageTitle
-        eyebrow={review ? 'KURS İNCELEMESİ' : 'EĞİTMEN STÜDYOSU'}
+        eyebrow={review ? t('workspace.reviewEyebrow') : t('studio.eyebrow')}
         title={c.title}
-        description="Değişiklikler onaylandığında öğrencilere yayımlanır."
+        description={t('workspace.publishDescription')}
       />
       <div className="panel workspace-toolbar">
         <Badge value={w.status} />
         <span>
-          Sürüm taslağı {w.revision}
-          {dirty ? ' · Kaydedilmemiş değişiklikler' : ''}
+          {t('workspace.revision', { n: w.revision })}
+          {dirty ? ` · ${t('workspace.unsaved')}` : ''}
         </span>
         <div className="form-actions">
           <button className="button secondary" onClick={() => setPreview(!preview)}>
-            {preview ? 'Düzenlemeye dön' : 'Öğrenci görünümünde ön izle'}
+            {preview ? t('workspace.backToEdit') : t('workspace.preview')}
           </button>
           {!review && !locked && (
             <>
@@ -223,7 +225,7 @@ export default function CourseWorkspace({
                 disabled={!dirty || action.isPending || uploading}
                 onClick={() => action.mutate('save')}
               >
-                Taslağı kaydet
+                {t('workspace.saveDraft')}
               </button>
               {canManage && (
                 <button
@@ -231,7 +233,7 @@ export default function CourseWorkspace({
                   disabled={dirty || w.revision === 0 || action.isPending || uploading}
                   onClick={() => action.mutate('submit')}
                 >
-                  İncelemeye gönder
+                  {t('workspace.submit')}
                 </button>
               )}
             </>
@@ -242,7 +244,7 @@ export default function CourseWorkspace({
               disabled={action.isPending}
               onClick={() => action.mutate('withdraw')}
             >
-              Başvuruyu geri çek
+              {t('workspace.withdraw')}
             </button>
           )}
           {review && w.status === 'PENDING_REVIEW' && (
@@ -252,14 +254,14 @@ export default function CourseWorkspace({
                 disabled={action.isPending}
                 onClick={() => action.mutate('approve')}
               >
-                Taslağı onayla ve yayımla
+                {t('workspace.approve')}
               </button>
               <button
                 className="button secondary"
                 disabled={action.isPending}
                 onClick={() => action.mutate('reject')}
               >
-                Düzeltme iste
+                {t('workspace.requestChanges')}
               </button>
             </>
           )}
@@ -268,11 +270,11 @@ export default function CourseWorkspace({
               className="button secondary"
               disabled={dirty || saveTemplate.isPending}
               onClick={() => {
-                const name = window.prompt('Kişisel şablon adı');
+                const name = window.prompt(t('workspace.templateName'));
                 if (name?.trim()) saveTemplate.mutate(name.trim());
               }}
             >
-              Şablon olarak kaydet
+              {t('workspace.saveTemplate')}
             </button>
           )}
           {!review && canManage && live.data?.status !== 'ARCHIVED' && (
@@ -280,42 +282,27 @@ export default function CourseWorkspace({
               className="text-button danger"
               disabled={dirty || archive.isPending}
               onClick={() => {
-                if (
-                  window.confirm(
-                    'Kurs yeni kayıtlara kapatılacak. Mevcut öğrenciler erişmeye devam eder. İnceleme başvurusu varsa geri çekilir.',
-                  )
-                )
-                  archive.mutate();
+                if (window.confirm(t('workspace.archiveConfirm'))) archive.mutate();
               }}
             >
-              Kursu arşivle
+              {t('workspace.archive')}
             </button>
           )}
         </div>
       </div>
-      {!review && !canManage && (
-        <p className="notice">
-          Bu kursta ortak eğitmensiniz. Taslağı düzenleyebilirsiniz; yayın başvurusunu kurs sahibi
-          gönderir.
-        </p>
-      )}
+      {!review && !canManage && <p className="notice">{t('workspace.coInstructor')}</p>}
       {saveTemplate.error && <ErrorBox error={saveTemplate.error} />}
-      {saveTemplate.isSuccess && (
-        <Success>
-          Kişisel şablon kaydedildi. Eğitmen stüdyosundaki şablon listesinden yeni kurs
-          oluşturabilirsiniz.
-        </Success>
-      )}
+      {saveTemplate.isSuccess && <Success>{t('workspace.templateSaved')}</Success>}
       {archive.error && <ErrorBox error={archive.error} />}
-      {archive.isSuccess && (
-        <Success>Kurs arşivlendi. Mevcut öğrencilerin erişimi korunuyor.</Success>
+      {archive.isSuccess && <Success>{t('workspace.archived')}</Success>}
+      {w.feedback && (
+        <p className="notice warning">{t('workspace.adminFeedback', { text: w.feedback })}</p>
       )}
-      {w.feedback && <p className="notice warning">Yönetici geri bildirimi: {w.feedback}</p>}
       {action.error && <ErrorBox error={action.error} />}{' '}
-      {action.isSuccess && <Success>İşlem kaydedildi.</Success>}
+      {action.isSuccess && <Success>{t('workspace.actionSaved')}</Success>}
       {!!w.checklist.length && (
         <details className="panel">
-          <summary>Yayın öncesi kontrol listesi ({w.checklist.length})</summary>
+          <summary>{t('workspace.checklist', { n: w.checklist.length })}</summary>
           <ul>
             {w.checklist.map((i) => (
               <li key={i}>{i}</li>
@@ -327,7 +314,7 @@ export default function CourseWorkspace({
         <section className="panel">
           <h2>{c.title}</h2>
           <ReactMarkdown>{c.description || ''}</ReactMarkdown>
-          <h3>Öğreneceklerin</h3>
+          <h3>{t('workspace.outcomesPreview')}</h3>
           <ul>
             {c.outcomes?.map((o) => (
               <li key={o}>{o}</li>
@@ -368,8 +355,8 @@ export default function CourseWorkspace({
       ) : (
         <>
           <fieldset className="panel workspace-fields" disabled={locked || action.isPending}>
-            <legend>Kurs bilgileri</legend>
-            <Field label="Kurs başlığı">
+            <legend>{t('workspace.courseInfo')}</legend>
+            <Field label={t('workspace.courseTitle')}>
               <input
                 value={c.title}
                 maxLength={200}
@@ -380,7 +367,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Kısa açıklama">
+            <Field label={t('workspace.short')}>
               <textarea
                 value={c.shortDescription || ''}
                 maxLength={500}
@@ -391,7 +378,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Bu kurs kimler için?">
+            <Field label={t('workspace.audience')}>
               <textarea
                 value={c.targetAudience || ''}
                 maxLength={2000}
@@ -402,7 +389,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Açıklama">
+            <Field label={t('workspace.description')}>
               <RichTextEditor
                 rows={6}
                 value={c.description || ''}
@@ -414,7 +401,7 @@ export default function CourseWorkspace({
               />
             </Field>
             <div className="form-grid">
-              <Field label="Kategori">
+              <Field label={t('workspace.category')}>
                 <select
                   value={w.document.categoryId}
                   onChange={(e) =>
@@ -430,7 +417,7 @@ export default function CourseWorkspace({
                   ))}
                 </select>
               </Field>
-              <Field label="Seviye">
+              <Field label={t('workspace.level')}>
                 <select
                   value={c.level}
                   onChange={(e) =>
@@ -446,7 +433,7 @@ export default function CourseWorkspace({
                   ))}
                 </select>
               </Field>
-              <Field label="Dil">
+              <Field label={t('workspace.language')}>
                 <input
                   value={c.language || ''}
                   onChange={(e) =>
@@ -456,7 +443,7 @@ export default function CourseWorkspace({
                   }
                 />
               </Field>
-              <Field label="Fiyat">
+              <Field label={t('workspace.price')}>
                 <input
                   type="number"
                   min="0"
@@ -469,7 +456,7 @@ export default function CourseWorkspace({
                   }
                 />
               </Field>
-              <Field label="İndirimli fiyat">
+              <Field label={t('workspace.discount')}>
                 <input
                   type="number"
                   min="0"
@@ -484,7 +471,7 @@ export default function CourseWorkspace({
                 />
               </Field>
             </div>
-            <Field label="Kapak görseli adresi">
+            <Field label={t('workspace.thumbnail')}>
               <input
                 value={c.thumbnailUrl || ''}
                 onChange={(e) =>
@@ -494,7 +481,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Ön koşullar — her satıra bir madde">
+            <Field label={t('workspace.requirements')}>
               <textarea
                 value={c.requirements?.join('\n') || ''}
                 onChange={(e) =>
@@ -504,7 +491,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Kazanımlar — her satıra bir madde">
+            <Field label={t('workspace.outcomes')}>
               <textarea
                 value={c.outcomes?.join('\n') || ''}
                 onChange={(e) =>
@@ -516,16 +503,13 @@ export default function CourseWorkspace({
             </Field>
           </fieldset>
           <section className="panel">
-            <h2>Müfredat</h2>
-            <p className="muted">
-              Yayımlanmış derslerin kimliği korunur. İçerik ve sıra değişebilir; ders kaldırmak veya
-              türünü değiştirmek için yeni bir kurs hazırlayın.
-            </p>
+            <h2>{t('workspace.curriculum')}</h2>
+            <p className="muted">{t('workspace.curriculumHelp')}</p>
             {c.sections?.map((s, si) => (
               <article key={s.id} className="editor-section">
                 <div className="form-actions">
                   <input
-                    aria-label={`Bölüm ${si + 1} başlığı`}
+                    aria-label={t('workspace.sectionTitleN', { n: si + 1 })}
                     disabled={locked}
                     value={s.title}
                     onChange={(e) =>
@@ -537,7 +521,7 @@ export default function CourseWorkspace({
                   <button
                     className="button secondary small"
                     disabled={locked || si === 0}
-                    aria-label={`${s.title} bölümünü yukarı taşı`}
+                    aria-label={t('workspace.sectionUp', { name: s.title })}
                     onClick={() => moveSection(si, -1)}
                   >
                     ↑
@@ -545,7 +529,7 @@ export default function CourseWorkspace({
                   <button
                     className="button secondary small"
                     disabled={locked || si === c.sections!.length - 1}
-                    aria-label={`${s.title} bölümünü aşağı taşı`}
+                    aria-label={t('workspace.sectionDown', { name: s.title })}
                     onClick={() => moveSection(si, 1)}
                   >
                     ↓
@@ -554,17 +538,13 @@ export default function CourseWorkspace({
                     className="text-button danger"
                     disabled={locked || s.lessons.some((l) => publishedLessonIds.has(l.id))}
                     onClick={() => {
-                      if (
-                        window.confirm(
-                          'Bölüm taslaktan kaldırılsın mı? Yayımlanmış dersler kaldırılamaz.',
-                        )
-                      )
+                      if (window.confirm(t('workspace.removeSectionConfirm')))
                         change((n) => {
                           n.document.course.sections!.splice(si, 1);
                         });
                     }}
                   >
-                    Bölümü kaldır
+                    {t('workspace.removeSection')}
                   </button>
                 </div>
                 {s.lessons.map((l, li) => (
@@ -575,7 +555,7 @@ export default function CourseWorkspace({
                     <button
                       className="icon-button"
                       disabled={locked || li === 0}
-                      aria-label={`${l.title} dersini yukarı taşı`}
+                      aria-label={t('workspace.lessonUp', { name: l.title })}
                       onClick={() => moveLesson(s.id, li, -1)}
                     >
                       ↑
@@ -583,7 +563,7 @@ export default function CourseWorkspace({
                     <button
                       className="icon-button"
                       disabled={locked || li === s.lessons.length - 1}
-                      aria-label={`${l.title} dersini aşağı taşı`}
+                      aria-label={t('workspace.lessonDown', { name: l.title })}
                       onClick={() => moveLesson(s.id, li, 1)}
                     >
                       ↓
@@ -598,7 +578,7 @@ export default function CourseWorkspace({
                         })
                       }
                     >
-                      Dersi kopyala
+                      {t('workspace.duplicateLesson')}
                     </button>
                   </div>
                 ))}
@@ -610,7 +590,7 @@ export default function CourseWorkspace({
                       change((n) => {
                         n.document.course.sections![si].lessons.push({
                           id,
-                          title: 'Yeni ders',
+                          title: t('workspace.newLessonTitle'),
                           type: 'ARTICLE',
                           orderIndex: s.lessons.length,
                           previewAllowed: false,
@@ -620,7 +600,7 @@ export default function CourseWorkspace({
                       setSelected(id);
                     }}
                   >
-                    Ders ekle
+                    {t('workspace.addLesson')}
                   </button>
                 )}
               </article>
@@ -634,17 +614,17 @@ export default function CourseWorkspace({
                       n.document.course.sections ||= [];
                       n.document.course.sections.push({
                         id: crypto.randomUUID(),
-                        title: 'Yeni bölüm',
+                        title: t('workspace.newSection'),
                         orderIndex: n.document.course.sections.length,
                         lessons: [],
                       });
                     })
                   }
                 >
-                  Bölüm ekle
+                  {t('workspace.addSection')}
                 </button>
                 <Link className="button secondary" to={`/media?course=${courseId}`}>
-                  Toplu video yükle
+                  {t('workspace.bulkVideo')}
                 </Link>
               </div>
             )}
@@ -655,14 +635,21 @@ export default function CourseWorkspace({
         <>
           <div className="feature-tabs">
             {[
-              ['students', 'Öğrenciler'],
-              ['reports', 'Öğrenme raporu'],
-              ['announcements', 'Duyurular'],
-              ['questions', 'Soru-cevap'],
-              ['versions', 'Yayın geçmişi'],
-              ['team', 'Kurs ekibi'],
+              ['students', t('workspace.toolStudents')],
+              ['deadlines', t('deadline.managerTitle')],
+              ['reports', t('workspace.toolReports')],
+              ['announcements', t('learning.tabAnnouncements')],
+              ['questions', t('learning.tabQuestions')],
+              ['versions', t('workspace.toolVersions')],
+              ['team', t('workspace.toolTeam')],
             ]
-              .filter(([key]) => canManage || ['team', 'versions'].includes(key))
+              .filter(([key]) => canManage || ['team', 'versions', 'deadlines'].includes(key))
+              .filter(
+                ([key]) =>
+                  key !== 'deadlines' ||
+                  session?.user.role !== 'ADMIN' ||
+                  session.user.id === c.instructorId,
+              )
               .map(([key, label]) => (
                 <button
                   className="button secondary"
@@ -674,6 +661,7 @@ export default function CourseWorkspace({
               ))}
           </div>
           {tool === 'students' && <CourseStudents courseId={courseId} />}{' '}
+          {tool === 'deadlines' && <DeadlineManager courseId={courseId} />}
           {tool === 'reports' && <CourseAnalytics courseId={courseId} course={c} />}{' '}
           {tool === 'announcements' && <Announcements courseId={courseId} instructor />}
           {tool === 'questions' && (
@@ -686,7 +674,7 @@ export default function CourseWorkspace({
       {lesson && (
         <Modal title={lesson.title} onClose={() => setSelected(undefined)}>
           <fieldset disabled={locked || uploading} className="workspace-fields">
-            <Field label="Ders başlığı">
+            <Field label={t('workspace.lessonTitle')}>
               <input
                 value={lesson.title}
                 maxLength={200}
@@ -697,7 +685,7 @@ export default function CourseWorkspace({
                 }
               />
             </Field>
-            <Field label="Ders türü">
+            <Field label={t('workspace.lessonType')}>
               <select
                 disabled={publishedLessonIds.has(lesson.id)}
                 value={lesson.type}
@@ -714,7 +702,7 @@ export default function CourseWorkspace({
                 ))}
               </select>
             </Field>
-            <Field label="Bölüm">
+            <Field label={t('workspace.section')}>
               <select
                 value={c.sections?.find((s) => s.lessons.some((l) => l.id === lesson.id))?.id}
                 onChange={(e) =>
@@ -743,13 +731,13 @@ export default function CourseWorkspace({
                   })
                 }
               />{' '}
-              Bu ders herkese açık ön izlenebilir
+              {t('workspace.previewable')}
             </label>
             <Field
               label={
                 lesson.type === 'ASSIGNMENT'
-                  ? 'Ödev yönergesi ve değerlendirme ölçütleri'
-                  : 'Ders metni'
+                  ? t('workspace.assignmentBrief')
+                  : t('workspace.lessonText')
               }
             >
               <RichTextEditor
@@ -764,7 +752,7 @@ export default function CourseWorkspace({
             </Field>
             {lesson.type === 'VIDEO' && (
               <>
-                <Field label="Ders videosu">
+                <Field label={t('workspace.lessonVideo')}>
                   <select
                     value={lesson.videoUrl || ''}
                     onChange={(e) =>
@@ -773,10 +761,10 @@ export default function CourseWorkspace({
                       })
                     }
                   >
-                    <option value="">Video seç</option>
+                    <option value="">{t('workspace.chooseVideo')}</option>
                     {lesson.videoUrl &&
                       !media.data?.content.some((m) => m.streamUrl === lesson.videoUrl) && (
-                        <option value={lesson.videoUrl}>Mevcut video</option>
+                        <option value={lesson.videoUrl}>{t('workspace.currentVideo')}</option>
                       )}
                     {media.data?.content
                       .filter(
@@ -792,14 +780,14 @@ export default function CourseWorkspace({
                       ))}
                   </select>
                 </Field>
-                <p className="muted">İşlenen videolar hazır olduğunda listede görünür.</p>
+                <p className="muted">{t('workspace.videosWhenReady')}</p>
               </>
             )}
             {lesson.type === 'QUIZ' && (
               <>
-                <h3>Test ve soru bankası</h3>
+                <h3>{t('workspace.quizBank')}</h3>
                 <div className="form-grid">
-                  <Field label="Geçme puanı">
+                  <Field label={t('workspace.passingScore')}>
                     <input
                       type="number"
                       min="1"
@@ -813,9 +801,9 @@ export default function CourseWorkspace({
                     />
                   </Field>
                   {[
-                    ['maxAttempts', 'Deneme sınırı (boş: sınırsız)'],
-                    ['timeLimitSeconds', 'Süre sınırı (saniye, boş: sınırsız)'],
-                    ['questionCount', 'Bankadan seçilecek soru sayısı'],
+                    ['maxAttempts', t('workspace.maxAttempts')],
+                    ['timeLimitSeconds', t('workspace.timeLimit')],
+                    ['questionCount', t('workspace.questionCount')],
                   ].map(([key, label]) => (
                     <Field key={key} label={label}>
                       <input
@@ -843,7 +831,7 @@ export default function CourseWorkspace({
                       })
                     }
                   />{' '}
-                  Soruları rastgele seç ve sırala
+                  {t('workspace.randomize')}
                 </label>
                 {w.document.quizzes[lesson.id]?.questions.map((q, qi) => (
                   <article className="panel" key={q.id}>
@@ -858,7 +846,7 @@ export default function CourseWorkspace({
                       />
                     </Field>
                     {q.options.map((o, oi) => (
-                      <Field key={oi} label={`Seçenek ${oi + 1}`}>
+                      <Field key={oi} label={t('workspace.optionN', { n: oi + 1 })}>
                         <input
                           value={o}
                           onChange={(e) =>
@@ -869,7 +857,7 @@ export default function CourseWorkspace({
                         />
                       </Field>
                     ))}
-                    <Field label="Doğru seçenek">
+                    <Field label={t('workspace.correctOption')}>
                       <select
                         value={q.correctOption ?? 0}
                         onChange={(e) =>
@@ -885,7 +873,7 @@ export default function CourseWorkspace({
                         ))}
                       </select>
                     </Field>
-                    <Field label="Sonuç açıklaması">
+                    <Field label={t('workspace.explanation')}>
                       <textarea
                         value={q.explanation || ''}
                         onChange={(e) =>
@@ -905,7 +893,7 @@ export default function CourseWorkspace({
                           })
                         }
                       >
-                        Seçenek ekle
+                        {t('workspace.addOption')}
                       </button>
                       <button
                         className="text-button danger"
@@ -915,7 +903,7 @@ export default function CourseWorkspace({
                           })
                         }
                       >
-                        Soruyu kaldır
+                        {t('workspace.removeQuestion')}
                       </button>
                     </div>
                   </article>
@@ -928,14 +916,14 @@ export default function CourseWorkspace({
                     })
                   }
                 >
-                  Soru ekle
+                  {t('workspace.addQuestion')}
                 </button>
               </>
             )}
-            <h3>Kaynaklar ve altyazılar</h3>
+            <h3>{t('workspace.resources')}</h3>
             {(w.document.materials[lesson.id] || []).map((m, i) => (
               <div className="panel" key={i}>
-                <Field label="Kaynak adı">
+                <Field label={t('workspace.resourceName')}>
                   <input
                     value={m.title}
                     onChange={(e) =>
@@ -945,7 +933,7 @@ export default function CourseWorkspace({
                     }
                   />
                 </Field>
-                <Field label="Adres">
+                <Field label={t('workspace.address')}>
                   <input
                     value={m.url}
                     onChange={(e) =>
@@ -955,7 +943,7 @@ export default function CourseWorkspace({
                     }
                   />
                 </Field>
-                <Field label="Tür">
+                <Field label={t('workspace.resourceType')}>
                   <select
                     value={m.type}
                     onChange={(e) =>
@@ -965,12 +953,12 @@ export default function CourseWorkspace({
                       })
                     }
                   >
-                    <option value="RESOURCE">İndirilebilir kaynak</option>
-                    <option value="SUBTITLE">WebVTT altyazı</option>
+                    <option value="RESOURCE">{t('workspace.typeResource')}</option>
+                    <option value="SUBTITLE">{t('workspace.typeSubtitle')}</option>
                   </select>
                 </Field>
                 {m.type === 'SUBTITLE' && (
-                  <Field label="Dil kodu">
+                  <Field label={t('workspace.languageCode')}>
                     <input
                       value={m.language || ''}
                       onChange={(e) =>
@@ -989,7 +977,7 @@ export default function CourseWorkspace({
                     })
                   }
                 >
-                  Kaynağı kaldır
+                  {t('workspace.removeResource')}
                 </button>
               </div>
             ))}
@@ -1000,17 +988,17 @@ export default function CourseWorkspace({
                   change((n) => {
                     n.document.materials[lesson.id] ||= [];
                     n.document.materials[lesson.id].push({
-                      title: 'Yeni kaynak',
+                      title: t('workspace.newResourceTitle'),
                       url: '',
                       type: 'RESOURCE',
                     });
                   })
                 }
               >
-                Bağlantı ekle
+                {t('workspace.addLink')}
               </button>
               <label className="button secondary">
-                Dosya yükle
+                {t('workspace.uploadFile')}
                 <input
                   className="sr-only"
                   type="file"
@@ -1031,7 +1019,7 @@ export default function CourseWorkspace({
               className="text-button danger"
               disabled={publishedLessonIds.has(lesson.id)}
               onClick={() => {
-                if (window.confirm('Ders taslaktan kaldırılsın mı?')) {
+                if (window.confirm(t('workspace.removeLessonConfirm'))) {
                   change((n) => {
                     for (const s of n.document.course.sections!)
                       s.lessons = s.lessons.filter((l) => l.id !== lesson.id);
@@ -1042,19 +1030,17 @@ export default function CourseWorkspace({
                 }
               }}
             >
-              Dersi taslaktan kaldır
+              {t('workspace.removeLesson')}
             </button>
           </fieldset>
           {!!uploadError && <ErrorBox error={uploadError} />}{' '}
-          {uploading && <p role="status">Dosya yükleniyor…</p>}
+          {uploading && <p role="status">{t('workspace.uploading')}</p>}
           {!review && canManage && lesson.type === 'ASSIGNMENT' && (
             <AssignmentGrading courseId={courseId} lessonId={lesson.id} />
           )}
-          <p className="muted">
-            Ders değişiklikleri ana ekrandaki “Taslağı kaydet” ile kaydedilir.
-          </p>
+          <p className="muted">{t('workspace.lessonSaveHint')}</p>
           <button className="button primary" onClick={() => setSelected(undefined)}>
-            Düzenlemeyi bitir
+            {t('workspace.finishEditing')}
           </button>
         </Modal>
       )}
@@ -1069,7 +1055,7 @@ function VersionHistory({ courseId }: { courseId: string }) {
   });
   return (
     <section className="panel">
-      <h2>Yayın geçmişi</h2>
+      <h2>{t('workspace.toolVersions')}</h2>
       {q.error ? (
         <ErrorBox error={q.error} />
       ) : q.isPending ? (
@@ -1078,7 +1064,7 @@ function VersionHistory({ courseId }: { courseId: string }) {
         <ul>
           {q.data?.map((v) => (
             <li key={v.version_number}>
-              Sürüm {v.version_number} · {new Date(v.published_at).toLocaleString('tr-TR')}
+              {t('workspace.version', { n: v.version_number })} · {dateTime(v.published_at)}
             </li>
           ))}
         </ul>

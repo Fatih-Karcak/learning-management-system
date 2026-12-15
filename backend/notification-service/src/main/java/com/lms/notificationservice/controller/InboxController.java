@@ -20,8 +20,24 @@ public class InboxController {
     }
 
     @GetMapping("/inbox")
-    public ApiResponse<?> inbox(Authentication a) {
-        return ApiResponse.success(service.inbox(id(a)), "Gelen kutusu");
+    public ApiResponse<?> inbox(
+        Authentication a,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size,
+        @RequestParam(defaultValue = "false") boolean unread,
+        @RequestParam(required = false) String category
+    ) {
+        return ApiResponse.success(service.inbox(id(a), page, size, unread, category), "Gelen kutusu");
+    }
+
+    @GetMapping("/inbox/unread-count")
+    public ApiResponse<?> unreadCount(Authentication a) {
+        return ApiResponse.success(Map.of("unread", service.unreadCount(id(a))), "Okunmamış");
+    }
+
+    @PutMapping("/inbox/read-all")
+    public ApiResponse<?> readAll(Authentication a) {
+        return ApiResponse.success(Map.of("updated", service.readAll(id(a))), "Tümü okundu");
     }
 
     @PutMapping("/inbox/{notice}/read")

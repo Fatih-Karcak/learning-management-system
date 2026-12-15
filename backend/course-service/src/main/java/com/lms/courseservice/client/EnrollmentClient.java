@@ -29,4 +29,11 @@ public interface EnrollmentClient {
     Result check(@PathVariable UUID courseId, @RequestParam UUID studentId);
 
     record Result(boolean success, Boolean data) {}
+
+    @GetExchange("/api/v1/internal/enrollments/students/{studentId}/courses")
+    LearnableCourses learnableCourses(@PathVariable UUID studentId);
+
+    record LearnableCourse(UUID enrollmentId, UUID courseId) {}
+
+    record LearnableCourses(boolean success, java.util.List<LearnableCourse> data) {}
 }

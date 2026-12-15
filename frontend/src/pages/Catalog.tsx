@@ -13,8 +13,9 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../auth';
-import { byRecentActivity } from '../learning';
-import { api, date, levels } from '../api';
+import { api, date, levels, localDay, number, relativeTime } from '../api';
+import { t } from '../i18n';
+import { UpcomingWork } from './Assessments';
 import type { Category, Course, Enrollment, Page } from '../types';
 import { CourseCard, Empty, ErrorBox, Loading, PageTitle, Pagination } from '../ui';
 import { WeeklyProgress } from '../WeeklyProgress';
@@ -29,9 +30,9 @@ export function InstructorCourses() {
   return (
     <>
       <PageTitle
-        eyebrow="BİLGİSİYLE İLHAM VERENLER"
-        title={courses.data?.content[0]?.instructorName || 'Eğitmenin kursları'}
-        description="Bu eğitmenin yayınladığı kursları keşfet."
+        eyebrow={t('catalog.instructorEyebrow')}
+        title={courses.data?.content[0]?.instructorName || t('catalog.instructorTitle')}
+        description={t('catalog.instructorDescription')}
       />
       {courses.isPending ? (
         <Loading />
@@ -47,10 +48,7 @@ export function InstructorCourses() {
           <Pagination page={page} pages={courses.data.totalPages} onChange={setPage} />
         </>
       ) : (
-        <Empty
-          title="Henüz yayınlanmış bir kurs yok"
-          text="Eğitmen yeni bir kurs yayınladığında burada görünecek."
-        />
+        <Empty title={t('catalog.instructorEmptyTitle')} text={t('catalog.instructorEmptyText')} />
       )}
     </>
   );
@@ -69,115 +67,135 @@ function Welcome() {
       <section className="hero">
         <div className="hero-copy">
           <span className="hero-tag">
-            <span /> KENDİ HIZINDA ÖĞREN
+            <span /> {t('welcome.tag')}
           </span>
           <h1>
-            Bugün öğrendiğin,
+            {t('welcome.titleStart')}
             <br />
-            yarınını <em>değiştirsin.</em>
+            {t('welcome.titleMiddle')} <em>{t('welcome.titleEmphasis')}</em>
           </h1>
-          <p>
-            Uzman eğitmenlerin kurslarına katıl, ilerlemeni takip et ve tamamladığın kurslar için
-            doğrulanabilir sertifika al.
-          </p>
+          <p>{t('welcome.text')}</p>
           <div className="form-actions">
             <Link className="button lime" to="/catalog">
-              Kursları keşfet <ArrowUpRight size={18} />
+              {t('welcome.explore')} <ArrowUpRight size={18} />
             </Link>
             <Link className="button ghost-light" to="/register">
-              Ücretsiz hesap oluştur
+              {t('welcome.register')}
             </Link>
           </div>
         </div>
       </section>
-      <PopularCourses title="Öne çıkan kurslar" />
+      <PopularCourses title={t('welcome.featured')} />
     </>
   );
 }
 
 type PlanTask = { id: string; title: string; due_date: string; done: boolean };
+type LearningSummary = {
+  total: number;
+  active: number;
+  completed: number;
+  completed_lessons: number;
+};
 
 function StudentDashboard() {
   const { session } = useAuth();
-  const enrollments = useQuery({
-    queryKey: ['enrollments', 'dashboard'],
-    queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
+  const summary = useQuery({
+    queryKey: ['enrollments', 'summary'],
+    queryFn: () => api<LearningSummary>('/enrollments/summary'),
+  });
+  // Only the most recently studied courses are needed here, whatever the student's total.
+  const recent = useQuery({
+    queryKey: ['enrollments', 'recent'],
+    queryFn: () => api<Page<Enrollment>>('/enrollments/my?status=ACTIVE&recent=true&size=5'),
   });
   const plan = useQuery({
     queryKey: ['study-plan'],
     queryFn: () => api<{ tasks: PlanTask[] }>('/enrollments/learning/dashboard'),
   });
-  const items = enrollments.data?.content || [];
-  const active = items.filter((e) => e.status === 'ACTIVE').sort(byRecentActivity);
-  const completed = items.filter((e) => e.status === 'COMPLETED');
+  const active = recent.data?.content || [];
   const [current, ...others] = active;
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = (plan.data?.tasks || []).filter((t) => !t.done).slice(0, 5);
+  const counts = summary.data;
+  const today = localDay();
+  const upcoming = (plan.data?.tasks || []).filter((task) => !task.done).slice(0, 5);
+  const hasCourses = !!counts?.total;
+  const description = counts
+    ? counts.active
+      ? counts.completed
+        ? t('dashboard.summaryBoth', { active: counts.active, completed: counts.completed })
+        : t('dashboard.summaryActive', { active: counts.active })
+      : counts.completed
+        ? t('dashboard.summaryCompleted', { completed: counts.completed })
+        : t('dashboard.summaryNone')
+    : undefined;
   return (
     <>
       <PageTitle
-        title={`Merhaba, ${session!.user.firstName}`}
-        description={
-          enrollments.data
-            ? active.length
-              ? `${active.length} kursa devam ediyorsun${completed.length ? `, ${completed.length} kursu tamamladın` : ''}.`
-              : completed.length
-                ? `${completed.length} kursu tamamladın. Sıradaki konunu seçmeye ne dersin?`
-                : 'Öğrenme yolculuğuna ilk kursunu seçerek başla.'
-            : undefined
-        }
+        title={t('dashboard.greeting', { name: session!.user.firstName })}
+        description={description}
       />
-      {enrollments.error && (
-        <ErrorBox error={enrollments.error} retry={() => void enrollments.refetch()} />
+      {(summary.error || recent.error) && (
+        <ErrorBox
+          error={summary.error || recent.error}
+          retry={() => {
+            void summary.refetch();
+            void recent.refetch();
+          }}
+        />
       )}
-      {enrollments.isPending ? (
+      {recent.isPending || summary.isPending ? (
         <Loading />
       ) : current ? (
         <section className="resume-card" aria-labelledby="resume-title">
           <div className="resume-copy">
-            <span className="eyebrow">KALDIĞIN YERDEN DEVAM ET</span>
+            <span className="eyebrow">{t('dashboard.resumeEyebrow')}</span>
             <h2 id="resume-title">{current.courseTitle}</h2>
             <p>
               {current.instructorName}
-              {current.lastAccessedAt && <> · Son çalışma {relativeDay(current.lastAccessedAt)}</>}
+              {current.lastAccessedAt && (
+                <> · {t('dashboard.lastStudied', { when: relativeTime(current.lastAccessedAt) })}</>
+              )}
             </p>
             <div className="resume-progress">
               <progress
                 max="100"
                 value={current.progressPercentage || 0}
-                aria-label="Kurs ilerlemesi"
+                aria-label={t('dashboard.courseProgress')}
               />
               <span>
-                <b>%{Math.round(current.progressPercentage || 0)}</b> · {current.completedLessons}/
-                {current.totalLessons} ders
+                <b>{t('grades.percent', { n: Math.round(current.progressPercentage || 0) })}</b> ·{' '}
+                {t('dashboard.lessonsDone', {
+                  done: current.completedLessons,
+                  total: current.totalLessons,
+                })}
               </span>
             </div>
           </div>
           <Link className="button lime" to={`/learn/${current.id}`}>
-            <Play size={17} /> Devam et
+            <Play size={17} /> {t('dashboard.continue')}
           </Link>
         </section>
       ) : (
-        !enrollments.error && (
+        !recent.error && (
           <Empty
-            title={completed.length ? 'Tüm kurslarını tamamladın' : 'Henüz bir kursa katılmadın'}
-            text="Katalogdan ilgini çeken bir kurs seç; ilerlemen ve sıradaki dersin burada görünecek."
+            title={t(counts?.completed ? 'dashboard.allDoneTitle' : 'dashboard.noCoursesTitle')}
+            text={t('dashboard.noCoursesText')}
           >
             <Link className="button primary" to="/catalog">
-              <Compass size={17} /> Kursları keşfet
+              <Compass size={17} /> {t('welcome.explore')}
             </Link>
           </Empty>
         )
       )}
-      {!!items.length && (
+      {hasCourses && counts && (
         <div className="stats-grid three">
           <Link className="stat-card" to="/my-learning">
             <span className="stat-icon">
               <TrendingUp size={21} />
             </span>
             <div>
-              <strong>{active.length}</strong>
-              <p>Devam eden kurs</p>
+              <strong>{counts.active}</strong>
+              <p>{t('dashboard.statActive')}</p>
             </div>
           </Link>
           <Link className="stat-card" to="/certificates">
@@ -185,8 +203,8 @@ function StudentDashboard() {
               <Award size={21} />
             </span>
             <div>
-              <strong>{completed.length}</strong>
-              <p>Tamamlanan kurs ve sertifika</p>
+              <strong>{counts.completed}</strong>
+              <p>{t('dashboard.statCompleted')}</p>
             </div>
           </Link>
           <Link className="stat-card" to="/my-learning">
@@ -194,36 +212,40 @@ function StudentDashboard() {
               <CheckCheck size={21} />
             </span>
             <div>
-              <strong>{items.reduce((n, e) => n + (e.completedLessons || 0), 0)}</strong>
-              <p>Tamamlanan ders</p>
+              <strong>{counts.completed_lessons}</strong>
+              <p>{t('dashboard.statLessons')}</p>
             </div>
           </Link>
         </div>
       )}
-      {!!items.length && <WeeklyProgress />}
-      {!!items.length && (
+      {hasCourses && <UpcomingWork />}
+      {hasCourses && <WeeklyProgress />}
+      {hasCourses && (
         <div className="dashboard-columns">
           <section className="panel">
             <div className="section-heading compact">
-              <h2>Devam eden kurslar</h2>
+              <h2>{t('dashboard.otherCourses')}</h2>
               <Link className="inline-link" to="/my-learning">
-                Tümü <ArrowRight size={16} />
+                {t('plan.seeAll')} <ArrowRight size={16} />
               </Link>
             </div>
             {others.length ? (
               <ul className="plain-list">
-                {others.slice(0, 4).map((e) => (
+                {others.map((e) => (
                   <li key={e.id}>
                     <Link className="progress-row" to={`/learn/${e.id}`}>
                       <span>
                         <b>{e.courseTitle}</b>
                         <small>
-                          {e.completedLessons}/{e.totalLessons} ders
+                          {t('dashboard.lessonsDone', {
+                            done: e.completedLessons,
+                            total: e.totalLessons,
+                          })}
                         </small>
                       </span>
                       <progress max="100" value={e.progressPercentage || 0} aria-hidden="true" />
                       <span className="progress-value">
-                        %{Math.round(e.progressPercentage || 0)}
+                        {t('grades.percent', { n: Math.round(e.progressPercentage || 0) })}
                       </span>
                     </Link>
                   </li>
@@ -231,53 +253,48 @@ function StudentDashboard() {
               </ul>
             ) : (
               <p className="muted">
-                {current
-                  ? 'Şu anda yalnızca yukarıdaki kursa devam ediyorsun.'
-                  : 'Devam eden kursun yok.'}
+                {current ? t('dashboard.onlyCurrent') : t('dashboard.noActive')}
               </p>
             )}
           </section>
           <section className="panel">
             <div className="section-heading compact">
-              <h2>Çalışma planın</h2>
+              <h2>{t('dashboard.studyPlan')}</h2>
               <Link className="inline-link" to="/study-plan">
-                Planı düzenle <ArrowRight size={16} />
+                {t('dashboard.editPlan')} <ArrowRight size={16} />
               </Link>
             </div>
             {plan.error ? (
               <ErrorBox error={plan.error} retry={() => void plan.refetch()} />
             ) : upcoming.length ? (
               <ul className="plain-list">
-                {upcoming.map((t) => (
-                  <li key={t.id} className="task-row">
+                {upcoming.map((task) => (
+                  <li key={task.id} className="task-row">
                     <CalendarDays size={17} />
-                    <span>{t.title}</span>
-                    <small className={t.due_date < today ? 'overdue' : undefined}>
-                      {t.due_date < today ? 'Gecikti · ' : t.due_date === today ? 'Bugün · ' : ''}
-                      {date(t.due_date)}
+                    <span>{task.title}</span>
+                    <small className={task.due_date < today ? 'overdue' : undefined}>
+                      {task.due_date < today
+                        ? `${t('plan.state.OVERDUE')} · `
+                        : task.due_date === today
+                          ? `${t('dashboard.today')} · `
+                          : ''}
+                      {date(task.due_date)}
                     </small>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted">
-                Bekleyen çalışma hedefin yok. Düzenli çalışmak için haftana birkaç hedef ekle.
-              </p>
+              <p className="muted">{t('dashboard.noTasks')}</p>
             )}
           </section>
         </div>
       )}
       <PopularCourses
-        title="Sıradaki konunu keşfet"
-        exclude={new Set(items.map((e) => e.courseId))}
+        title={t('dashboard.discoverNext')}
+        exclude={new Set(active.map((e) => e.courseId))}
       />
     </>
   );
-}
-
-function relativeDay(value: string) {
-  const days = Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000);
-  return days <= 0 ? 'bugün' : days === 1 ? 'dün' : `${days} gün önce`;
 }
 
 function PopularCourses({ title, exclude }: { title: string; exclude?: Set<string> }) {
@@ -292,7 +309,7 @@ function PopularCourses({ title, exclude }: { title: string; exclude?: Set<strin
       <div className="section-heading">
         <h2>{title}</h2>
         <Link className="inline-link" to="/catalog">
-          Tüm kurslar <ArrowRight size={17} />
+          {t('catalog.allCourses')} <ArrowRight size={17} />
         </Link>
       </div>
       {courses.isPending ? (
@@ -357,29 +374,29 @@ export function Catalog() {
   return (
     <>
       <PageTitle
-        eyebrow="MERAK ET. KEŞFET. ÖĞREN."
-        title="Sırada ne öğrenmek var?"
-        description="Yeni bir beceriye, yeni bir bakış açısına yer aç."
+        eyebrow={t('catalog.eyebrow')}
+        title={t('catalog.title')}
+        description={t('catalog.description')}
       />
       <div className="catalog-toolbar">
         <form className="search-form" onSubmit={search} role="search">
           <Search size={19} />
           <input
-            aria-label="Kurs ara"
+            aria-label={t('catalog.searchLabel')}
             type="search"
-            placeholder="Öğrenmek istediğin konuyu ara…"
+            placeholder={t('catalog.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button className="button primary small">Ara</button>
+          <button className="button primary small">{t('catalog.search')}</button>
         </form>
         <div className="filter-row">
           <select
-            aria-label="Kategori"
+            aria-label={t('catalog.category')}
             value={category}
             onChange={(e) => update('category', e.target.value)}
           >
-            <option value="">Tüm kategoriler</option>
+            <option value="">{t('catalog.allCategories')}</option>
             {categories.data?.map((c) => (
               <option value={c.id} key={c.id}>
                 {c.name}
@@ -387,11 +404,11 @@ export function Catalog() {
             ))}
           </select>
           <select
-            aria-label="Seviye"
+            aria-label={t('catalog.level')}
             value={level}
             onChange={(e) => update('level', e.target.value)}
           >
-            <option value="">Tüm seviyeler</option>
+            <option value="">{t('catalog.allLevels')}</option>
             {Object.entries(levels).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -399,22 +416,22 @@ export function Catalog() {
             ))}
           </select>
           <select
-            aria-label="Dil"
+            aria-label={t('catalog.language')}
             value={language}
             onChange={(e) => update('language', e.target.value)}
           >
-            <option value="">Tüm diller</option>
-            <option value="Türkçe">Türkçe</option>
-            <option value="English">English</option>
+            <option value="">{t('catalog.allLanguages')}</option>
+            <option value="Türkçe">{t('catalog.languageTr')}</option>
+            <option value="English">{t('catalog.languageEn')}</option>
           </select>
           <select
-            aria-label="En az puan"
+            aria-label={t('catalog.minRating')}
             value={rating}
             onChange={(e) => update('rating', e.target.value)}
           >
-            <option value="">Tüm puanlar</option>
-            <option value="4">4 ve üzeri</option>
-            <option value="4.5">4,5 ve üzeri</option>
+            <option value="">{t('catalog.allRatings')}</option>
+            <option value="4">{t('catalog.ratingAtLeast', { n: number(4) })}</option>
+            <option value="4.5">{t('catalog.ratingAtLeast', { n: number(4.5) })}</option>
           </select>
           <label className="checkbox-field">
             <input
@@ -422,16 +439,16 @@ export function Catalog() {
               checked={free}
               onChange={(e) => update('free', e.target.checked ? 'true' : '')}
             />
-            Yalnızca ücretsiz
+            {t('catalog.freeOnly')}
           </label>
           <select
-            aria-label="Kursları sırala"
+            aria-label={t('catalog.sort')}
             value={sort}
             onChange={(e) => update('sort', e.target.value)}
           >
-            <option value="new">Sırala: En yeni</option>
-            <option value="popular">Sırala: En popüler</option>
-            <option value="rating">Sırala: En yüksek puan</option>
+            <option value="new">{t('catalog.sortNew')}</option>
+            <option value="popular">{t('catalog.sortPopular')}</option>
+            <option value="rating">{t('catalog.sortRating')}</option>
           </select>
         </div>
       </div>
@@ -440,7 +457,9 @@ export function Catalog() {
       )}
       <div className="results-heading" aria-live="polite">
         <span>
-          {courses.data ? `${courses.data.totalElements} kurs bulundu` : 'Kurslar'}
+          {courses.data
+            ? t('catalog.found', { n: courses.data.totalElements })
+            : t('catalog.courses')}
           {q && ` · “${q}”`}
         </span>
         {filtered && (
@@ -451,7 +470,7 @@ export function Catalog() {
               setQuery('');
             }}
           >
-            Filtreleri temizle
+            {t('catalog.clearFilters')}
           </button>
         )}
       </div>
@@ -474,12 +493,8 @@ export function Catalog() {
         </>
       ) : (
         <Empty
-          title="Henüz bir kurs bulunamadı"
-          text={
-            filtered
-              ? 'Aramanı genişletmek için bazı filtreleri kaldırmayı dene.'
-              : 'Yeni kurslar yayınlandığında burada görebilirsin.'
-          }
+          title={t('catalog.emptyTitle')}
+          text={filtered ? t('catalog.emptyFiltered') : t('catalog.emptyText')}
         >
           {filtered && (
             <button
@@ -489,7 +504,7 @@ export function Catalog() {
                 setQuery('');
               }}
             >
-              Filtreleri temizle
+              {t('catalog.clearFilters')}
             </button>
           )}
         </Empty>

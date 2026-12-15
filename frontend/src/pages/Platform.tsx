@@ -6,6 +6,7 @@ import type { Course, Material } from '../types';
 import { useAuth } from '../auth';
 import { Empty, ErrorBox, Field, Loading, PageTitle, Submit, Success } from '../ui';
 import { WeeklyProgress } from '../WeeklyProgress';
+import { t } from '../i18n';
 export function CourseAnalytics({ courseId, course }: { courseId: string; course: Course }) {
   const q = useQuery({
     queryKey: ['course-analytics', courseId],
@@ -43,13 +44,16 @@ export function CourseAnalytics({ courseId, course }: { courseId: string; course
     lessons = course.sections?.flatMap((s) => s.lessons) || [];
   return (
     <section className="panel">
-      <h2>Öğrenme raporu</h2>
+      <h2>{t('platform.reportTitle')}</h2>
       <div className="stats-grid">
         {[
-          ['Kayıt', d.learning.summary.enrolled],
-          ['Tamamlayan', d.learning.summary.completed],
-          ['14 gündür çalışmayan', d.learning.summary.inactive],
-          ['Ortalama ilerleme', `%${Math.round(d.learning.summary.average_progress)}`],
+          [t('platform.enrolled'), d.learning.summary.enrolled],
+          [t('platform.completed'), d.learning.summary.completed],
+          [t('platform.inactive'), d.learning.summary.inactive],
+          [
+            t('platform.avgProgress'),
+            t('grades.percent', { n: Math.round(d.learning.summary.average_progress) }),
+          ],
         ].map(([label, value]) => (
           <article key={label} className="panel">
             <small>{label}</small>
@@ -59,15 +63,15 @@ export function CourseAnalytics({ courseId, course }: { courseId: string; course
       </div>
       <div className="table-scroll">
         <table>
-          <caption>Ders bazında katılım ve sonuçlar</caption>
+          <caption>{t('platform.caption')}</caption>
           <thead>
             <tr>
-              <th>Ders</th>
-              <th>Başlayan</th>
-              <th>Tamamlayan</th>
-              <th>Test ortalaması</th>
-              <th>Bekleyen ödev</th>
-              <th>Çözülmemiş soru</th>
+              <th>{t('platform.colLesson')}</th>
+              <th>{t('platform.colStarted')}</th>
+              <th>{t('platform.completed')}</th>
+              <th>{t('platform.colQuizAvg')}</th>
+              <th>{t('platform.colPending')}</th>
+              <th>{t('platform.colQuestions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -81,7 +85,7 @@ export function CourseAnalytics({ courseId, course }: { courseId: string; course
                   <th>{l.title}</th>
                   <td>{progress?.started || 0}</td>
                   <td>{progress?.completed || 0}</td>
-                  <td>{quiz ? `%${quiz.average_score}` : '—'}</td>
+                  <td>{quiz ? t('grades.percent', { n: quiz.average_score }) : '—'}</td>
                   <td>{assignment?.pending || 0}</td>
                   <td>{question?.unresolved || 0}</td>
                 </tr>
@@ -90,10 +94,7 @@ export function CourseAnalytics({ courseId, course }: { courseId: string; course
           </tbody>
         </table>
       </div>
-      <p className="muted">
-        Başlayan ve tamamlayan sayıları ders ilerlemesi kaydedilen aktif öğrencileri gösterir.
-        Raporlar izleme süresi, test ve ödev kayıtlarına dayanır.
-      </p>
+      <p className="muted">{t('platform.reportNote')}</p>
     </section>
   );
 }
@@ -121,7 +122,7 @@ export function Announcements({
   });
   return (
     <section className="panel">
-      <h2>Kurs duyuruları</h2>
+      <h2>{t('platform.announcements')}</h2>
       {instructor && (
         <form
           onSubmit={(e) => {
@@ -130,16 +131,14 @@ export function Announcements({
             send.mutate({ title: f.get('title'), content: f.get('content') });
           }}
         >
-          <Field label="Duyuru başlığı">
+          <Field label={t('platform.annTitle')}>
             <input name="title" required maxLength={200} />
           </Field>
-          <Field label="Duyuru metni">
+          <Field label={t('platform.annText')}>
             <textarea name="content" required maxLength={10000} rows={4} />
           </Field>
-          <Submit busy={send.isPending}>Duyuruyu yayımla</Submit>
-          {send.isSuccess && (
-            <Success>Duyuru kaydedildi. Öğrencilere bildirim gönderilecek.</Success>
-          )}
+          <Submit busy={send.isPending}>{t('platform.annSubmit')}</Submit>
+          {send.isSuccess && <Success>{t('platform.annSaved')}</Success>}
           {send.error && <ErrorBox error={send.error} />}
         </form>
       )}
@@ -156,7 +155,7 @@ export function Announcements({
           </article>
         ))
       ) : (
-        <p className="muted">Henüz duyuru yok.</p>
+        <p className="muted">{t('platform.annEmpty')}</p>
       )}
     </section>
   );
@@ -201,8 +200,8 @@ export function StudyPlan() {
           old
             ? {
                 ...old,
-                tasks: old.tasks.map((t) =>
-                  t.id === id ? { ...t, done: (input.data as { done: boolean }).done } : t,
+                tasks: old.tasks.map((task) =>
+                  task.id === id ? { ...task, done: (input.data as { done: boolean }).done } : task,
                 ),
               }
             : old,
@@ -220,9 +219,9 @@ export function StudyPlan() {
   return (
     <>
       <PageTitle
-        eyebrow="ÖĞRENME ALIŞKANLIĞIN"
-        title="Çalışma planım"
-        description="Hedeflerini belirle, çalışma zamanını takip et ve derslerine dön."
+        eyebrow={t('platform.studyEyebrow')}
+        title={t('platform.studyTitle')}
+        description={t('platform.studyDescription')}
       />
       {q.error && <ErrorBox error={q.error} />}{' '}
       {q.isPending ? (
@@ -232,12 +231,12 @@ export function StudyPlan() {
           <WeeklyProgress />
           <section className="panel">
             <details>
-              <summary>Son 28 gün</summary>
+              <summary>{t('platform.last28')}</summary>
               <table>
                 <thead>
                   <tr>
-                    <th>Tarih</th>
-                    <th>Dakika</th>
+                    <th>{t('platform.colDate')}</th>
+                    <th>{t('platform.colMinutes')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -252,7 +251,7 @@ export function StudyPlan() {
             </details>
           </section>
           <section className="panel">
-            <h2>Çalışma takvimim</h2>
+            <h2>{t('platform.calendar')}</h2>
             <form
               className="form-grid"
               onSubmit={(e) => {
@@ -264,15 +263,15 @@ export function StudyPlan() {
                 });
               }}
             >
-              <Field label="Çalışma hedefi">
+              <Field label={t('platform.goal')}>
                 <input
                   required
                   name="title"
                   maxLength={200}
-                  placeholder="Örneğin: Java dersini tekrar et"
+                  placeholder={t('platform.goalPlaceholder')}
                 />
               </Field>
-              <Field label="Çalışma tarihi">
+              <Field label={t('platform.goalDate')}>
                 <input
                   required
                   type="date"
@@ -280,48 +279,52 @@ export function StudyPlan() {
                   defaultValue={new Date().toISOString().slice(0, 10)}
                 />
               </Field>
-              <Submit busy={action.isPending}>Plana ekle</Submit>
+              <Submit busy={action.isPending}>{t('platform.addToPlan')}</Submit>
             </form>
-            {q.data?.tasks.map((t) => (
-              <article className="lesson-row" key={t.id}>
+            {q.data?.tasks.map((task) => (
+              <article className="lesson-row" key={task.id}>
                 <TaskCheckbox
-                  task={t}
+                  task={task}
                   pending={action.isPending}
                   toggle={(done) =>
                     action.mutateAsync({
-                      path: `/enrollments/learning/tasks/${t.id}`,
+                      path: `/enrollments/learning/tasks/${task.id}`,
                       method: 'PUT',
                       data: { done },
                     })
                   }
                 />
-                <small>{date(t.due_date)}</small>
+                <small>{date(task.due_date)}</small>
                 <button
                   className="text-button danger"
                   disabled={action.isPending}
                   onClick={() =>
-                    action.mutate({ path: `/enrollments/learning/tasks/${t.id}`, method: 'DELETE' })
+                    action.mutate({
+                      path: `/enrollments/learning/tasks/${task.id}`,
+                      method: 'DELETE',
+                    })
                   }
                 >
-                  Sil
+                  {t('platform.delete')}
                 </button>
               </article>
             ))}
           </section>
           <section className="panel">
-            <h2>Yer imlerim</h2>
+            <h2>{t('platform.myBookmarks')}</h2>
             {q.data?.bookmarks.length ? (
               q.data.bookmarks.map((b) => (
                 <p key={b.id}>
                   <Link
                     to={`/learn/${b.enrollment_id}?lesson=${b.lesson_id}&time=${b.position_seconds}`}
                   >
-                    {b.title} · {b.course_title} · {b.position_seconds} sn
+                    {b.title} · {b.course_title} ·{' '}
+                    {t('platform.seconds', { n: b.position_seconds })}
                   </Link>
                 </p>
               ))
             ) : (
-              <p>Ders ekranından önemli yerlere yer imi ekleyebilirsin.</p>
+              <p>{t('platform.bookmarksEmpty')}</p>
             )}
           </section>
         </>
@@ -399,7 +402,7 @@ export function LessonBookmarks({
   });
   return (
     <section className="feature-section">
-      <h3>Yer imleri</h3>
+      <h3>{t('platform.bookmarks')}</h3>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -407,20 +410,20 @@ export function LessonBookmarks({
           add.mutate(String(f.get('title')));
         }}
       >
-        <Field label={`Bu konuma yer imi ekle (${position} sn)`}>
+        <Field label={t('platform.bookmarkHere', { n: position })}>
           <input name="title" required maxLength={200} />
         </Field>
-        <Submit busy={add.isPending}>Yer imi ekle</Submit>
+        <Submit busy={add.isPending}>{t('platform.addBookmark')}</Submit>
       </form>
       {q.data
         ?.filter((b) => b.lesson_id === lessonId)
         .map((b) => (
           <p key={b.id}>
             <button className="text-button" onClick={() => onSeek(b.position_seconds)}>
-              {b.title} · {b.position_seconds} sn
+              {b.title} · {t('platform.seconds', { n: b.position_seconds })}
             </button>
             <button className="text-button danger" onClick={() => remove.mutate(b.id)}>
-              Sil
+              {t('platform.delete')}
             </button>
           </p>
         ))}
@@ -467,7 +470,7 @@ export function LessonMaterials({
   }
   return (
     <section className="feature-section">
-      <h3>Ders kaynakları</h3>
+      <h3>{t('platform.resources')}</h3>
       {q.error && <ErrorBox error={q.error} />}{' '}
       {q.data
         ?.filter((m) => m.type === 'RESOURCE')
@@ -479,7 +482,7 @@ export function LessonMaterials({
           </p>
         ))}
       {q.data && !q.data.some((m) => m.type === 'RESOURCE') && (
-        <p className="muted">Bu ders için ek kaynak bulunmuyor.</p>
+        <p className="muted">{t('platform.noResources')}</p>
       )}
       {!!error && <ErrorBox error={error} />}
     </section>
@@ -500,7 +503,7 @@ export function Wishlist() {
   });
   return (
     <>
-      <PageTitle title="İstek listem" />
+      <PageTitle title={t('platform.wishlist')} />
       {q.isPending ? (
         <Loading />
       ) : q.error ? (
@@ -513,15 +516,12 @@ export function Wishlist() {
             </h2>
             <p>{c.instructor_name}</p>
             <button className="text-button danger" onClick={() => remove.mutate(c.id)}>
-              Listeden kaldır
+              {t('platform.removeFromList')}
             </button>
           </article>
         ))
       ) : (
-        <Empty
-          title="İstek listen boş"
-          text="Kurs sayfasından daha sonra öğrenmek istediğin kursları ekleyebilirsin."
-        />
+        <Empty title={t('platform.wishlistEmpty')} text={t('platform.wishlistEmptyText')} />
       )}
       {remove.error && <ErrorBox error={remove.error} />}
     </>
@@ -550,74 +550,12 @@ export function WishButton({ courseId }: { courseId: string }) {
         disabled={m.isPending || q.isPending}
         onClick={() => m.mutate()}
       >
-        {found ? 'İstek listesinden kaldır' : 'İstek listeme ekle'}
+        {found ? t('platform.wishRemove') : t('platform.wishAdd')}
       </button>
       {m.error && <ErrorBox error={m.error} />}
     </>
   ) : null;
 }
-export function Inbox() {
-  const client = useQueryClient();
-  const q = useQuery({
-    queryKey: ['inbox'],
-    queryFn: () =>
-      api<
-        {
-          id: string;
-          subject: string;
-          message: string;
-          path: string;
-          read_at?: string;
-          created_at: string;
-        }[]
-      >('/notifications/inbox'),
-    refetchInterval: 30000,
-  });
-  const read = useMutation({
-    mutationFn: (id: string) => api(`/notifications/inbox/${id}/read`, { method: 'PUT' }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['inbox'] });
-    },
-  });
-  return (
-    <section className="panel">
-      <h2>Gelen kutusu</h2>
-      {q.isPending ? (
-        <Loading />
-      ) : q.error ? (
-        <ErrorBox error={q.error} />
-      ) : q.data?.length ? (
-        q.data.map((n) => (
-          <article className={`notice ${n.read_at ? '' : 'warning'}`} key={n.id}>
-            <h3>{n.subject}</h3>
-            <p className="pre-wrap">{n.message}</p>
-            <small>{date(n.created_at)}</small>
-            <div className="form-actions">
-              {n.path?.startsWith('/') && !n.path.startsWith('//') && (
-                <Link
-                  className="button secondary small"
-                  to={n.path}
-                  onClick={() => read.mutate(n.id)}
-                >
-                  Görüntüle
-                </Link>
-              )}
-              {!n.read_at && (
-                <button className="text-button" onClick={() => read.mutate(n.id)}>
-                  Okundu işaretle
-                </button>
-              )}
-            </div>
-          </article>
-        ))
-      ) : (
-        <p>Henüz uygulama içi bildirim yok.</p>
-      )}
-      {read.error && <ErrorBox error={read.error} />}
-    </section>
-  );
-}
-
 export function RecommendedCourses({ courseId }: { courseId: string }) {
   const q = useQuery({
     queryKey: ['recommended', courseId],
@@ -628,7 +566,7 @@ export function RecommendedCourses({ courseId }: { courseId: string }) {
   });
   return q.data?.length ? (
     <section className="panel">
-      <h2>İlgini çekebilecek kurslar</h2>
+      <h2>{t('platform.recommended')}</h2>
       <div className="form-grid">
         {q.data.map((c) => (
           <article key={c.id}>
@@ -662,13 +600,15 @@ export function VideoOperations() {
   });
   return (
     <section className="panel">
-      <h2>Video işleme durumu</h2>
+      <h2>{t('platform.videoStatus')}</h2>
       {q.error && <ErrorBox error={q.error} />}{' '}
       {q.data?.length ? (
         q.data.map((v) => (
           <article className="notice" key={v.id}>
             <h3>{v.original_file_name}</h3>
-            <p>{v.status === 'PROCESSING' ? 'İşleniyor' : 'İşlenemedi'}</p>
+            <p>
+              {v.status === 'PROCESSING' ? t('platform.processing') : t('platform.processFailed')}
+            </p>
             {v.failure_reason && <p>{v.failure_reason}</p>}
             {v.status === 'FAILED' && (
               <button
@@ -676,13 +616,13 @@ export function VideoOperations() {
                 disabled={retry.isPending}
                 onClick={() => retry.mutate(v.id)}
               >
-                Yeniden işle
+                {t('platform.reprocess')}
               </button>
             )}
           </article>
         ))
       ) : (
-        <p>Bekleyen veya başarısız video işlemi yok.</p>
+        <p>{t('platform.noVideoJobs')}</p>
       )}
       {retry.error && <ErrorBox error={retry.error} />}
     </section>

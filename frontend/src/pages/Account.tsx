@@ -1,12 +1,11 @@
-import { Inbox } from './Platform';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Bell, CreditCard, ExternalLink, Mail, Search, Shield, UserRound } from 'lucide-react';
+import { CreditCard, ExternalLink, Mail, Search, Shield, UserRound } from 'lucide-react';
 import { api, body, date, money, roleLabels, safeUrl } from '../api';
 import { useAuth } from '../auth';
 import { AdminNavigation } from './Admin';
-import type { Notification, Page, Payment, Refund, User } from '../types';
+import type { Page, Payment, Refund, User } from '../types';
 import {
   Avatar,
   Badge,
@@ -41,7 +40,7 @@ export function Profile() {
       delete data.newPassword;
       delete data.currentPassword;
     } else if (!data.currentPassword) {
-      setError(new Error('Şifrenizi değiştirmek için mevcut şifrenizi yazın.'));
+      setError(new Error(t('account.currentPasswordRequired')));
       setBusy(false);
       return;
     }
@@ -61,12 +60,7 @@ export function Profile() {
     }
   }
   async function deactivate() {
-    if (
-      !window.confirm(
-        'Hesabınız devre dışı bırakılacak ve oturumunuz kapatılacak. Devam edilsin mi?',
-      )
-    )
-      return;
+    if (!window.confirm(t('account.confirmDeactivate'))) return;
     setDeactivating(true);
     setError(null);
     try {
@@ -81,9 +75,9 @@ export function Profile() {
   return (
     <>
       <PageTitle
-        eyebrow="SANA AİT BİR ALAN"
-        title="Hesap ayarları"
-        description="Profilini güncelle, hesabını güvenle yönet."
+        eyebrow={t('account.eyebrow')}
+        title={t('account.title')}
+        description={t('account.description')}
       />
       <div className="profile-layout">
         <aside className="panel profile-summary">
@@ -98,16 +92,14 @@ export function Profile() {
           </p>
           <div className="notice">
             <Mail size={18} />
-            {user.emailVerified
-              ? 'E-posta adresin doğrulandı.'
-              : 'E-postandaki bağlantıdan adresini doğrula.'}
+            {user.emailVerified ? t('account.verified') : t('account.verifyHint')}
           </div>
         </aside>
         <div>
           <form className="panel" onSubmit={submit}>
-            <h2>Profil bilgilerin</h2>
+            <h2>{t('account.profileTitle')}</h2>
             <div className="form-grid">
-              <Field label="Ad">
+              <Field label={t('account.firstName')}>
                 <input
                   name="firstName"
                   required
@@ -116,7 +108,7 @@ export function Profile() {
                   autoComplete="given-name"
                 />
               </Field>
-              <Field label="Soyad">
+              <Field label={t('account.lastName')}>
                 <input
                   name="lastName"
                   required
@@ -126,21 +118,21 @@ export function Profile() {
                 />
               </Field>
             </div>
-            <Field label="Telefon">
+            <Field label={t('account.phone')}>
               <input
                 name="phoneNumber"
                 type="tel"
                 maxLength={20}
                 pattern="\+?[0-9 \(\)\-]{7,20}"
-                title="Ülke koduyla birlikte en az 7 rakam"
+                title={t('account.phonePattern')}
                 defaultValue={user.phoneNumber}
                 autoComplete="tel"
               />
             </Field>
-            <Field label="Hakkında">
+            <Field label={t('account.bio')}>
               <textarea name="bio" rows={4} maxLength={2000} defaultValue={user.bio} />
             </Field>
-            <Field label="Profil görseli adresi">
+            <Field label={t('account.avatar')}>
               <input
                 name="avatarUrl"
                 type="url"
@@ -150,16 +142,13 @@ export function Profile() {
               />
             </Field>
             <hr />
-            <h3>Şifre değiştir</h3>
-            <p className="muted">Şifreni değiştirmek istemiyorsan bu alanları boş bırak.</p>
+            <h3>{t('account.passwordTitle')}</h3>
+            <p className="muted">{t('account.passwordHint')}</p>
             <div className="form-grid">
-              <Field label="Mevcut şifre">
+              <Field label={t('account.currentPassword')}>
                 <input name="currentPassword" type="password" autoComplete="current-password" />
               </Field>
-              <Field
-                label="Yeni şifre"
-                hint="12–72 karakter. Kaydettikten sonra yeniden giriş yaparsın."
-              >
+              <Field label={t('account.newPassword')} hint={t('account.newPasswordHint')}>
                 <input
                   name="newPassword"
                   type="password"
@@ -170,18 +159,18 @@ export function Profile() {
               </Field>
             </div>
             {!!error && <ErrorBox error={error} />}{' '}
-            {saved && <Success>Profilin güncellendi.</Success>}
-            <Submit busy={busy}>Değişiklikleri kaydet</Submit>
+            {saved && <Success>{t('account.saved')}</Success>}
+            <Submit busy={busy}>{t('account.save')}</Submit>
           </form>
           <section className="panel danger-zone">
-            <h3>Hesabı devre dışı bırak</h3>
-            <p>Hesabına erişimin kapanır ve oturumun sonlandırılır.</p>
+            <h3>{t('account.deactivateTitle')}</h3>
+            <p>{t('account.deactivateText')}</p>
             <button
               className="button danger-button"
               disabled={deactivating}
               onClick={() => void deactivate()}
             >
-              Hesabımı devre dışı bırak
+              {t('account.deactivate')}
             </button>
           </section>
         </div>
@@ -205,9 +194,9 @@ export function Payments() {
   return (
     <>
       <PageTitle
-        eyebrow="ÖĞRENMEYE YAPTIĞIN YATIRIM"
-        title="Ödemelerim"
-        description="İşlemlerini incele, makbuzlarına ulaş ve iade talebi oluştur."
+        eyebrow={t('payments.eyebrow')}
+        title={t('payments.title')}
+        description={t('payments.description')}
       />
       {payments.isPending ? (
         <Loading />
@@ -220,11 +209,11 @@ export function Payments() {
               <table>
                 <thead>
                   <tr>
-                    <th>Kurs / İşlem</th>
-                    <th>Tarih</th>
-                    <th>Tutar</th>
-                    <th>Durum</th>
-                    <th>İşlemler</th>
+                    <th>{t('payments.colCourse')}</th>
+                    <th>{t('payments.colDate')}</th>
+                    <th>{t('payments.colAmount')}</th>
+                    <th>{t('payments.colStatus')}</th>
+                    <th>{t('payments.colActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -252,12 +241,12 @@ export function Payments() {
                               target="_blank"
                               rel="noopener noreferrer"
                             >
-                              Makbuz <ExternalLink size={14} />
+                              {t('payments.receipt')} <ExternalLink size={14} />
                             </a>
                           )}
                           {p.status === 'COMPLETED' && (
                             <button className="text-button" onClick={() => setRefundPayment(p)}>
-                              İade iste
+                              {t('payments.requestRefund')}
                             </button>
                           )}
                         </div>
@@ -271,22 +260,19 @@ export function Payments() {
           <Pagination page={page} pages={payments.data.totalPages} onChange={setPage} />
         </>
       ) : (
-        <Empty
-          title="Henüz bir ödeme kaydın yok"
-          text="Kurslar için yaptığın ödemeleri ve işlem durumlarını burada görebilirsin."
-        >
+        <Empty title={t('payments.empty')} text={t('payments.emptyText')}>
           <Link to="/catalog" className="button primary">
-            <CreditCard size={17} /> Kursları keşfet
+            <CreditCard size={17} /> {t('payments.explore')}
           </Link>
         </Empty>
       )}
       {refundPayment && (
-        <Modal title="İade talebi oluştur" onClose={() => setRefundPayment(undefined)}>
+        <Modal title={t('payments.refundTitle')} onClose={() => setRefundPayment(undefined)}>
           <RefundForm payment={refundPayment} />
         </Modal>
       )}
       {selected && (
-        <Modal title="Ödeme ayrıntısı" onClose={() => setSelected(undefined)}>
+        <Modal title={t('payments.detailTitle')} onClose={() => setSelected(undefined)}>
           {details.isPending ? (
             <Loading />
           ) : details.error ? (
@@ -299,7 +285,7 @@ export function Payments() {
                 <Badge value={details.data.status} />
                 <p>{date(details.data.createdAt)}</p>
                 <Link className="button secondary" to={`/courses/${details.data.courseId}`}>
-                  Kursu görüntüle
+                  {t('payments.viewCourse')}
                 </Link>
               </>
             )
@@ -325,70 +311,22 @@ function RefundForm({ payment }: { payment: Payment }) {
   }
   return refund.isSuccess ? (
     <>
-      <Success>İade talebin alındı.</Success>
+      <Success>{t('payments.refundReceived')}</Success>
       <Badge value={refund.data.status} />
       <p>{money(refund.data.amount, payment.currency)}</p>
-      <p>İşlem sonucunu ödemeler sayfasından takip edebilirsin.</p>
+      <p>{t('payments.refundFollow')}</p>
     </>
   ) : (
     <form onSubmit={submit}>
       <h3>{payment.courseTitle}</h3>
-      <p>İşlem tutarı: {money(payment.amount, payment.currency)}</p>
-      <Field label="İade nedeni">
+      <p>{t('payments.refundAmount', { amount: money(payment.amount, payment.currency) })}</p>
+      <Field label={t('payments.refundReason')}>
         <textarea name="reason" required minLength={3} rows={4} />
       </Field>
-      <p className="muted">
-        İade, sağlayıcının koşullarına göre değerlendirilir. İade edilen kurslara erişim sona erer.
-      </p>
+      <p className="muted">{t('payments.refundPolicy')}</p>
       {refund.error && <ErrorBox error={refund.error} />}
-      <Submit busy={refund.isPending}>İade talebini gönder</Submit>
+      <Submit busy={refund.isPending}>{t('payments.refundSubmit')}</Submit>
     </form>
-  );
-}
-export function Notifications() {
-  const [page, setPage] = useState(0);
-  const items = useQuery({
-    queryKey: ['notifications', page],
-    queryFn: () =>
-      api<Page<Notification>>(`/notifications/my?page=${page}&size=12&sort=createdAt,desc`),
-  });
-  return (
-    <>
-      <PageTitle
-        eyebrow="YOLCULUĞUNDAN HABERLER"
-        title="Bildirimler"
-        description="Eğitimlerin, ödemelerin ve hesabınla ilgili e-posta bildirimleri."
-      />
-      <Inbox />
-      {items.isPending ? (
-        <Loading />
-      ) : items.error ? (
-        <ErrorBox error={items.error} retry={() => void items.refetch()} />
-      ) : items.data?.content.length ? (
-        <>
-          <div className="panel notification-list">
-            {items.data.content.map((n) => (
-              <article className="notification" key={n.id}>
-                <span className="stat-icon">
-                  <Bell size={20} />
-                </span>
-                <div>
-                  <h3>{n.subject}</h3>
-                  <p>{date(n.createdAt)}</p>
-                </div>
-                <Badge value={n.status} />
-              </article>
-            ))}
-          </div>
-          <Pagination page={page} pages={items.data.totalPages} onChange={setPage} />
-        </>
-      ) : (
-        <Empty
-          title="Şimdilik her şey sakin."
-          text="Yeni bildirimlerin burada görünecek. Öğrenmeye devam et."
-        />
-      )}
-    </>
   );
 }
 export function AdminUsers() {
@@ -428,9 +366,9 @@ export function AdminUsers() {
   return (
     <>
       <PageTitle
-        eyebrow="YÖNETİCİ ALANI"
-        title="Kullanıcılar"
-        description="Kullanıcıları ara; rol, erişim durumu ve yönetici işlemlerini yönet."
+        eyebrow={t('users.eyebrow')}
+        title={t('users.title')}
+        description={t('users.description')}
       />
       <AdminNavigation />
       <form
@@ -443,12 +381,12 @@ export function AdminUsers() {
       >
         <Search size={19} />
         <input
-          aria-label="Kullanıcı ara"
+          aria-label={t('users.searchLabel')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Ad veya e-posta ile ara"
+          placeholder={t('users.searchPlaceholder')}
         />
-        <button className="button primary small">Ara</button>
+        <button className="button primary small">{t('users.search')}</button>
       </form>
       {users.isPending ? (
         <Loading />
@@ -461,10 +399,10 @@ export function AdminUsers() {
               <table>
                 <thead>
                   <tr>
-                    <th>Kullanıcı</th>
-                    <th>Rol</th>
-                    <th>Durum</th>
-                    <th>Kayıt tarihi</th>
+                    <th>{t('users.colUser')}</th>
+                    <th>{t('users.colRole')}</th>
+                    <th>{t('payments.colStatus')}</th>
+                    <th>{t('users.colJoined')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -484,7 +422,7 @@ export function AdminUsers() {
                       <td>{date(u.createdAt)}</td>
                       <td>
                         <button className="text-button" onClick={() => setSelected(u.id)}>
-                          İncele
+                          {t('users.inspect')}
                         </button>
                       </td>
                     </tr>
@@ -496,13 +434,10 @@ export function AdminUsers() {
           <Pagination page={page} pages={users.data.totalPages} onChange={setPage} />
         </>
       ) : (
-        <Empty
-          title="Kullanıcı bulunamadı"
-          text="Farklı bir ad veya e-posta ile tekrar arayabilirsin."
-        />
+        <Empty title={t('users.empty')} text={t('users.emptyText')} />
       )}
       {selected && (
-        <Modal title="Kullanıcı bilgileri" onClose={() => setSelected(undefined)}>
+        <Modal title={t('users.detailTitle')} onClose={() => setSelected(undefined)}>
           {details.isPending ? (
             <Loading />
           ) : details.error ? (
@@ -516,53 +451,51 @@ export function AdminUsers() {
                 </h3>
                 <p>{details.data.email}</p>
                 <Badge value={details.data.status} />
-                <p>{details.data.bio || 'Profil açıklaması bulunmuyor.'}</p>
+                <p>{details.data.bio || t('users.noBio')}</p>
                 <p>{details.data.phoneNumber}</p>
                 <p>
                   <Shield size={16} />{' '}
-                  {details.data.emailVerified ? 'E-posta doğrulandı' : 'E-posta doğrulanmadı'}
+                  {details.data.emailVerified
+                    ? t('users.emailVerified')
+                    : t('users.emailNotVerified')}
                 </p>
                 {selected !== session?.user.id && (
                   <form
                     key={`${selected}-${details.data.role}-${details.data.status}`}
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (window.confirm('Kullanıcının rolü ve erişim durumu güncellensin mi?'))
+                      if (window.confirm(t('users.confirmUpdate')))
                         update.mutate(Object.fromEntries(new FormData(e.currentTarget)));
                     }}
                   >
-                    <Field label="Kullanıcı rolü">
+                    <Field label={t('users.roleField')}>
                       <select name="role" defaultValue={details.data.role}>
-                        <option value="STUDENT">Öğrenci</option>
-                        <option value="INSTRUCTOR">Eğitmen</option>
-                        <option value="ADMIN">Yönetici</option>
+                        <option value="STUDENT">{t('users.roleStudent')}</option>
+                        <option value="INSTRUCTOR">{t('users.roleInstructor')}</option>
+                        <option value="ADMIN">{t('users.roleAdmin')}</option>
                       </select>
                     </Field>
-                    <Field label="Yönetici kapsamı (yalnızca yönetici rolünde uygulanır)">
+                    <Field label={t('users.scopeField')}>
                       <select name="scope" defaultValue={details.data.adminScope || 'FULL'}>
-                        <option value="FULL">Tam yönetim</option>
-                        <option value="MODERATION">Kurs ve içerik moderasyonu</option>
-                        <option value="SUPPORT">Destek ve kayıt işlemleri</option>
+                        <option value="FULL">{t('users.scopeFull')}</option>
+                        <option value="MODERATION">{t('users.scopeModeration')}</option>
+                        <option value="SUPPORT">{t('users.scopeSupport')}</option>
                       </select>
                     </Field>
-                    <Field label="Hesap durumu">
+                    <Field label={t('users.statusField')}>
                       <select name="status" defaultValue={details.data.status}>
-                        <option value="ACTIVE">Aktif</option>
-                        <option value="INACTIVE">Pasif</option>
-                        <option value="BANNED">Yasaklandı</option>
-                        <option value="PENDING_VERIFICATION">E-posta doğrulaması bekliyor</option>
+                        <option value="ACTIVE">{t('users.statusActive')}</option>
+                        <option value="INACTIVE">{t('users.statusInactive')}</option>
+                        <option value="BANNED">{t('users.statusBanned')}</option>
+                        <option value="PENDING_VERIFICATION">{t('users.statusPending')}</option>
                       </select>
                     </Field>
-                    <Field label="Kullanıcı değişikliği gerekçesi">
+                    <Field label={t('users.reason')}>
                       <textarea name="reason" minLength={3} maxLength={1000} required />
                     </Field>
                     {update.error && <ErrorBox error={update.error} />}{' '}
-                    {update.isSuccess && (
-                      <Success>
-                        Kullanıcı güncellendi. Eski yetkiler sonraki istekte geçersizleşir.
-                      </Success>
-                    )}
-                    <Submit busy={update.isPending}>Kullanıcı yetkilerini kaydet</Submit>
+                    {update.isSuccess && <Success>{t('users.updated')}</Success>}
+                    <Submit busy={update.isPending}>{t('users.save')}</Submit>
                   </form>
                 )}
               </div>

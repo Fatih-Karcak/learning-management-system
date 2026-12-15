@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   Award,
   ClipboardCheck,
+  ClipboardList,
+  Inbox,
   History,
   Tags,
   Users,
@@ -29,8 +31,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from './auth';
-import { roleLabels } from './api';
+import { api, roleLabels } from './api';
 import { t } from './i18n';
 import { adminLinksFor, breadcrumbFor, titleFor } from './routeMeta';
 import { Avatar, Empty, ErrorBox, Loading } from './ui';
@@ -63,9 +66,7 @@ const AdminEnrollments = lazy(() =>
   import('./pages/Admin').then((m) => ({ default: m.AdminEnrollments })),
 );
 const AdminAudit = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminAudit })));
-const Notifications = lazy(() =>
-  import('./pages/Account').then((m) => ({ default: m.Notifications })),
-);
+const Notifications = lazy(() => import('./pages/Notifications'));
 const Payments = lazy(() => import('./pages/Account').then((m) => ({ default: m.Payments })));
 const Profile = lazy(() => import('./pages/Account').then((m) => ({ default: m.Profile })));
 const Checkout = lazy(() => import('./pages/Checkout'));
@@ -75,6 +76,10 @@ const Support = lazy(() => import('./pages/Support'));
 const Operations = lazy(() => import('./pages/Support').then((m) => ({ default: m.Operations })));
 const StudyPlan = lazy(() => import('./pages/Platform').then((m) => ({ default: m.StudyPlan })));
 const Achievements = lazy(() => import('./pages/Achievements'));
+const Grades = lazy(() => import('./pages/Assessments').then((m) => ({ default: m.Grades })));
+const GradingQueue = lazy(() =>
+  import('./pages/Assessments').then((m) => ({ default: m.GradingQueue })),
+);
 const Wishlist = lazy(() => import('./pages/Platform').then((m) => ({ default: m.Wishlist })));
 /**
  * Catches render errors. With a `resetKey` (the current path) the boundary clears itself after
@@ -171,6 +176,9 @@ function navigationFor(user?: User): NavGroup[] {
     name: t('shell.studioMenu'),
     links: [
       { to: '/instructor', label: t('route.myCourses'), icon: PanelTop },
+      ...(user.role === 'INSTRUCTOR' || user.adminScope === 'FULL'
+        ? [{ to: '/instructor/grading', label: t('route.grading'), icon: Inbox }]
+        : []),
       { to: '/media', label: t('route.media'), icon: Upload },
     ],
   };
@@ -197,6 +205,9 @@ function navigationFor(user?: User): NavGroup[] {
         ? [{ to: '/', label: t('route.overview'), icon: LayoutDashboard }]
         : []),
       { to: '/my-learning', label: t('route.myLearning'), icon: BookOpen },
+      ...(user.role === 'STUDENT'
+        ? [{ to: '/grades', label: t('route.grades'), icon: ClipboardList }]
+        : []),
       { to: '/study-plan', label: t('route.studyPlan'), icon: CalendarDays },
       { to: '/achievements', label: t('route.achievements'), icon: Trophy },
       discover,
@@ -205,6 +216,33 @@ function navigationFor(user?: User): NavGroup[] {
     ],
   };
   return user.role === 'INSTRUCTOR' ? [studio, learning, account] : [learning, account];
+}
+/**
+ * Bell with the real unread count from the inbox. One small request a minute (and on focus);
+ * the count is shared with the notifications page through the query cache.
+ */
+function NotificationBell() {
+  const unread = useQuery({
+    queryKey: ['inbox', 'unread-count'],
+    queryFn: () => api<{ unread: number }>('/notifications/inbox/unread-count'),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const count = unread.data?.unread ?? 0;
+  return (
+    <Link
+      className="icon-button bell"
+      to="/notifications"
+      aria-label={count ? t('shell.notificationsUnread', { n: count }) : t('shell.notifications')}
+    >
+      <Bell size={20} />
+      {count > 0 && (
+        <span className="bell-count" aria-hidden="true">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
+  );
 }
 function Layout() {
   const { session, signOut } = useAuth();
@@ -279,13 +317,7 @@ function Layout() {
             </Link>
             {user ? (
               <>
-                <Link
-                  className="icon-button"
-                  to="/notifications"
-                  aria-label={t('shell.notifications')}
-                >
-                  <Bell size={20} />
-                </Link>
+                <NotificationBell />
                 <span className="topbar-divider" />
                 <Link className="user-menu" to="/profile">
                   <Avatar name={`${user.firstName} ${user.lastName}`} src={user.avatarUrl} />
@@ -367,10 +399,12 @@ export default function App() {
             <Route path="study-plan" element={<StudyPlan />} />
             <Route path="achievements" element={<Achievements />} />
             <Route path="wishlist" element={<Wishlist />} />
+            <Route path="grades" element={<Grades />} />
           </Route>
           <Route element={<Guard roles={['INSTRUCTOR', 'ADMIN']} />}>
             <Route path="instructor" element={<Instructor />} />
             <Route path="instructor/new" element={<Editor />} />
+            <Route path="instructor/grading" element={<GradingQueue />} />
             <Route path="instructor/:courseId" element={<Editor />} />
             <Route path="media" element={<MediaLibrary />} />
           </Route>

@@ -5,6 +5,7 @@ import { api, body } from '../api';
 import { useAuth } from '../auth';
 import type { Category, Course } from '../types';
 import { ErrorBox, Field, Loading, Modal, Submit, Success } from '../ui';
+import { t } from '../i18n';
 
 type Invitation = { course_id: string; title: string; instructor_name: string };
 type Team = {
@@ -33,31 +34,28 @@ export function CourseInvitations() {
   if (!query.data?.length) return null;
   return (
     <section className="panel">
-      <h2>Kurs ekip davetleri</h2>
-      <p>
-        Taslakları birlikte hazırlayabilirsiniz. Öğrenci yönetimi ve yayın başvurusu kurs sahibinde
-        kalır.
-      </p>
+      <h2>{t('team.invitesTitle')}</h2>
+      <p>{t('team.invitesText')}</p>
       {reply.error && <ErrorBox error={reply.error} />}
       {query.data.map((invitation) => (
         <div className="authoring-row" key={invitation.course_id}>
           <div>
             <strong>{invitation.title}</strong>
-            <p>{invitation.instructor_name} sizi ortak düzenlemeye davet etti.</p>
+            <p>{t('team.invitedBy', { name: invitation.instructor_name })}</p>
           </div>
           <button
             className="button primary small"
             disabled={reply.isPending}
             onClick={() => reply.mutate({ course: invitation.course_id, accept: true })}
           >
-            Daveti kabul et
+            {t('team.accept')}
           </button>
           <button
             className="button secondary small"
             disabled={reply.isPending}
             onClick={() => reply.mutate({ course: invitation.course_id, accept: false })}
           >
-            Daveti reddet
+            {t('team.decline')}
           </button>
         </div>
       ))}
@@ -94,20 +92,14 @@ export function CourseTeam({ courseId }: { courseId: string }) {
   const team = query.data!;
   return (
     <section className="panel">
-      <h2>Kurs ekibi</h2>
+      <h2>{t('team.title')}</h2>
       <p>
-        <strong>Kurs sahibi:</strong> {team.ownerName}
+        <strong>{t('team.owner')}</strong> {team.ownerName}
       </p>
-      <p>
-        Ortak eğitmenler kurs metnini, dersleri, test sorularını ve kaynakları taslakta düzenler.
-        Yayın başvurusu, öğrenci verileri ve ekip yönetimi kurs sahibinde kalır. Davet kabul
-        edilmeden erişim verilmez.
-      </p>
+      <p>{t('team.explain')}</p>
       {invite.error && <ErrorBox error={invite.error} />}
       {remove.error && <ErrorBox error={remove.error} />}
-      {invite.isSuccess && (
-        <Success>Davet kaydedildi. Eğitmen kendi stüdyosundan kabul edebilir.</Success>
-      )}
+      {invite.isSuccess && <Success>{t('team.invited')}</Success>}
       {team.canManage && (
         <form
           className="form-actions"
@@ -116,10 +108,7 @@ export function CourseTeam({ courseId }: { courseId: string }) {
             invite.mutate();
           }}
         >
-          <Field
-            label="Eğitmenin kayıtlı e-posta adresi"
-            hint="E-posta adresini doğrulamış bir eğitmen hesabı kullanın."
-          >
+          <Field label={t('team.emailLabel')} hint={t('team.emailHint')}>
             <input
               type="email"
               required
@@ -128,14 +117,15 @@ export function CourseTeam({ courseId }: { courseId: string }) {
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
-          <Submit busy={invite.isPending}>Eğitmen davet et</Submit>
+          <Submit busy={invite.isPending}>{t('team.invite')}</Submit>
         </form>
       )}
-      {team.members.length === 0 && <p className="muted">Henüz ortak eğitmen yok.</p>}
+      {team.members.length === 0 && <p className="muted">{t('team.empty')}</p>}
       {team.members.map((m) => (
         <div className="authoring-row" key={m.user_id}>
           <span>
-            {m.display_name} · {m.status === 'ACCEPTED' ? 'Ortak eğitmen' : 'Kabul bekleniyor'}
+            {m.display_name} ·{' '}
+            {m.status === 'ACCEPTED' ? t('team.coInstructor') : t('team.pending')}
           </span>
           {(team.canManage || m.user_id === session?.user.id) && (
             <button
@@ -145,14 +135,14 @@ export function CourseTeam({ courseId }: { courseId: string }) {
                 if (
                   window.confirm(
                     m.user_id === session?.user.id
-                      ? 'Kurs ekibinden ayrılmak istiyor musunuz?'
-                      : 'Bu eğitmenin kurs erişimi kaldırılsın mı?',
+                      ? t('team.confirmLeave')
+                      : t('team.confirmRemove'),
                   )
                 )
                   remove.mutate(m.user_id);
               }}
             >
-              {m.user_id === session?.user.id ? 'Ekipten ayrıl' : 'Erişimi kaldır'}
+              {m.user_id === session?.user.id ? t('team.leave') : t('team.remove')}
             </button>
           )}
         </div>
@@ -200,15 +190,11 @@ export function TemplateLauncher() {
   return (
     <>
       <button className="button secondary" onClick={() => setOpen(true)}>
-        Şablondan kurs oluştur
+        {t('template.create')}
       </button>
       {open && (
-        <Modal title="Şablondan kurs oluştur" onClose={() => setOpen(false)}>
-          <p>
-            Metinler, ders yapısı ve test soruları yeni kimliklerle kopyalanır. Öğrenciler,
-            ilerlemeler ve dosyalar taşınmaz. Videoları ve korunan kaynakları yeni kursa yeniden
-            yükleyin.
-          </p>
+        <Modal title={t('template.create')} onClose={() => setOpen(false)}>
+          <p>{t('template.explain')}</p>
           {query.error && <ErrorBox error={query.error} />}{' '}
           {categories.error && <ErrorBox error={categories.error} />}{' '}
           {create.error && <ErrorBox error={create.error} />}{' '}
@@ -219,20 +205,20 @@ export function TemplateLauncher() {
             query.data &&
             categories.data && (
               <form onSubmit={submit} className="workspace-fields">
-                <Field label="Kurs şablonu">
+                <Field label={t('template.field')}>
                   <select name="template" required>
-                    {query.data.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                        {t.builtIn ? ' · Hazır şablon' : ' · Kişisel şablon'}
+                    {query.data.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                        {tpl.builtIn ? t('template.builtIn') : t('template.personal')}
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Yeni kursun başlığı">
+                <Field label={t('template.title')}>
                   <input name="title" required minLength={10} maxLength={200} />
                 </Field>
-                <Field label="Yeni kursun kategorisi">
+                <Field label={t('template.category')}>
                   <select name="categoryId" required>
                     {categories.data.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -241,29 +227,26 @@ export function TemplateLauncher() {
                     ))}
                   </select>
                 </Field>
-                <Submit busy={create.isPending}>Taslağı oluştur</Submit>
+                <Submit busy={create.isPending}>{t('template.submit')}</Submit>
               </form>
             )
           )}
-          {!!query.data?.some((t) => !t.builtIn) && (
+          {!!query.data?.some((tpl) => !tpl.builtIn) && (
             <div>
-              <h3>Kişisel şablonlarım</h3>
+              <h3>{t('template.mine')}</h3>
               {query.data
-                .filter((t) => !t.builtIn)
-                .map((t) => (
-                  <div className="authoring-row" key={t.id}>
-                    <span>{t.name}</span>
+                .filter((tpl) => !tpl.builtIn)
+                .map((tpl) => (
+                  <div className="authoring-row" key={tpl.id}>
+                    <span>{tpl.name}</span>
                     <button
                       className="text-button danger"
                       disabled={remove.isPending}
                       onClick={() => {
-                        if (
-                          window.confirm('Kişisel şablon silinsin mi? Mevcut kurslar etkilenmez.')
-                        )
-                          remove.mutate(t.id);
+                        if (window.confirm(t('template.confirmDelete'))) remove.mutate(tpl.id);
                       }}
                     >
-                      Şablonu sil
+                      {t('template.delete')}
                     </button>
                   </div>
                 ))}

@@ -1,3 +1,10 @@
+import { sharedEn } from './areas/shared';
+import { accountEn } from './areas/account';
+import { workspaceEn } from './areas/workspace';
+import { studioEn } from './areas/studio';
+import { learningEn } from './areas/learning';
+import { catalogEn } from './areas/catalog';
+import { assessmentsEn } from './areas/assessments';
 import type { MessageKey } from './tr';
 
 /** English. The type requires a translation for every key of the Turkish source dictionary. */
@@ -315,4 +322,26 @@ export const en: Record<MessageKey, string> = {
   'theme.dark': 'Dark',
   'locale.tr': 'Türkçe',
   'locale.en': 'English (beta)',
+  ...assessmentsEn,
+  ...sharedEn,
+  ...accountEn,
+  ...workspaceEn,
+  ...studioEn,
+  ...learningEn,
+  ...catalogEn,
+};
+
+/** English singular forms of count texts, used when `n` is 1. */
+export const enSingular: Partial<Record<MessageKey, string>> = {
+  'achievements.days': '1 day',
+  'catalog.found': '1 course found',
+  'detail.lessonCount': '1 lesson',
+  'detail.minutesContent': '1 minute of content',
+  'detail.reviewCount': '1 review',
+  'detail.stars': '1 star',
+  'detail.studentCount': '1 student',
+  'qa.replies': '1 reply',
+  'roster.count': '1 enrollment',
+  'studio.students': '1 student',
+  'support.attempts': '1 attempt',
 };

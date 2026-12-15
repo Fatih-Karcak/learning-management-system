@@ -29,12 +29,26 @@ public class EnrollmentController {
     public ResponseEntity<ApiResponse<Page<EnrollmentResponse>>>
     getMyEnrollments(
             Authentication auth,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "false") boolean recent,
             Pageable pageable) {
+        if (recent) {
+            // Most recently studied first; never-opened enrollments after them, newest first.
+            pageable = org.springframework.data.domain.PageRequest.of(
+                    pageable.getPageNumber(),
+                    pageable.getPageSize(),
+                    org.springframework.data.domain.Sort.by(
+                            org.springframework.data.domain.Sort.Order.desc("lastAccessedAt").nullsLast(),
+                            org.springframework.data.domain.Sort.Order.desc("enrolledAt")));
+        }
 
         return ResponseEntity.ok(
                 ApiResponse.success(
                         enrollmentService.getStudentEnrollments(
                                 currentStudentId(auth),
+                                status,
+                                q,
                                 pageable
                         ),
                         "Başarılı"
@@ -57,6 +71,15 @@ public class EnrollmentController {
                         "Başarılı"
                 )
         );
+    }
+
+    /** The caller's own enrollment in a course, or null. */
+    @GetMapping("/course/{courseId}/mine")
+    public ResponseEntity<ApiResponse<EnrollmentResponse>> mine(
+            @PathVariable UUID courseId,
+            Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success(
+                enrollmentService.findForCourse(currentStudentId(auth), courseId), "Başarılı"));
     }
 
     @GetMapping("/course/{courseId}/check")

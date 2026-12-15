@@ -19,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { api, body, date, lessonTypes, levels, money } from '../api';
+import { api, body, date, lessonTypes, levels, money, number } from '../api';
 import { useAuth } from '../auth';
 import type { Course, Lesson, Page, Review, Enrollment } from '../types';
 import {
@@ -35,6 +35,8 @@ import {
   Submit,
 } from '../ui';
 import VideoPlayer from '../VideoPlayer';
+import { UpcomingWork } from './Assessments';
+import { t } from '../i18n';
 
 const lessonTypeIcons = {
   VIDEO: Play,
@@ -74,13 +76,12 @@ export default function CourseDetail() {
   });
   // The student's own enrollment record, so the page can link straight into the course player.
   const mine = useQuery({
-    queryKey: ['enrollments', 'dashboard'],
-    queryFn: () => api<Page<Enrollment>>('/enrollments/my?size=100'),
+    queryKey: ['enrollments', 'course', courseId, session?.user.id],
+    queryFn: () => api<Enrollment | null>(`/enrollments/course/${courseId}/mine`),
     enabled: !!session && enrollment.data === true,
   });
-  const own = mine.data?.content.find(
-    (e) => e.courseId === courseId && ['ACTIVE', 'COMPLETED'].includes(e.status),
-  );
+  const own =
+    mine.data && ['ACTIVE', 'COMPLETED'].includes(mine.data.status) ? mine.data : undefined;
   const review = useMutation({
     mutationFn: (data: unknown) =>
       api(`/reviews/course/${courseId}`, { method: 'POST', body: body(data) }),
@@ -117,7 +118,7 @@ export default function CourseDetail() {
   return (
     <>
       <Link className="back-link" to="/catalog">
-        <ArrowLeft size={16} /> Kurslara dön
+        <ArrowLeft size={16} /> {t('detail.back')}
       </Link>
       <div className="course-detail-layout">
         <div>
@@ -128,7 +129,7 @@ export default function CourseDetail() {
           <p className="detail-description">{c.shortDescription}</p>
           {c.targetAudience && (
             <section className="panel">
-              <h2>Bu kurs kimler için?</h2>
+              <h2>{t('detail.audience')}</h2>
               <p className="pre-wrap">{c.targetAudience}</p>
             </section>
           )}
@@ -136,24 +137,24 @@ export default function CourseDetail() {
             {c.totalReviews ? (
               <span className="rating">
                 <Star size={16} fill="currentColor" /> {(c.averageRating || 0).toFixed(1)}{' '}
-                <small>({c.totalReviews} değerlendirme)</small>
+                <small>({t('detail.reviewCount', { n: number(c.totalReviews) })})</small>
               </span>
             ) : (
               <span>
-                <Star size={16} /> Henüz değerlendirilmedi
+                <Star size={16} /> {t('detail.notRated')}
               </span>
             )}
             <span>
-              <Users size={16} /> {c.totalEnrollments || 0} öğrenci
+              <Users size={16} /> {t('detail.studentCount', { n: number(c.totalEnrollments || 0) })}
             </span>
             <span>
               <Globe size={16} /> {c.language}
             </span>
           </div>
           <div className="instructor-line">
-            <Avatar name={c.instructorName || 'Eğitmen'} />
+            <Avatar name={c.instructorName || t('detail.instructorFallback')} />
             <div>
-              <small>EĞİTMEN</small>
+              <small>{t('detail.instructorLabel')}</small>
               <strong>
                 {c.instructorId ? (
                   <Link to={`/instructors/${c.instructorId}`}>{c.instructorName}</Link>
@@ -165,7 +166,7 @@ export default function CourseDetail() {
           </div>
           {!!c.outcomes?.length && (
             <section className="panel outcomes">
-              <h2>Neler öğreneceksin?</h2>
+              <h2>{t('detail.outcomes')}</h2>
               <div className="outcomes-grid">
                 {c.outcomes.map((o, i) => (
                   <p key={i}>
@@ -177,13 +178,13 @@ export default function CourseDetail() {
             </section>
           )}
           <section className="detail-section">
-            <h2>Bu kurs hakkında</h2>
+            <h2>{t('detail.about')}</h2>
             <div className="prose">
               <ReactMarkdown>{c.description || c.shortDescription}</ReactMarkdown>
             </div>
             {!!c.requirements?.length && (
               <>
-                <h3>Başlamadan önce</h3>
+                <h3>{t('detail.requirements')}</h3>
                 <ul>
                   {c.requirements.map((r, i) => (
                     <li key={i}>{r}</li>
@@ -192,12 +193,15 @@ export default function CourseDetail() {
               </>
             )}
           </section>
+          {own && session?.user.role === 'STUDENT' && <UpcomingWork courseId={c.id} />}
           <section className="detail-section">
             <div className="section-heading">
-              <h2>Kurs içeriği</h2>
+              <h2>{t('detail.curriculum')}</h2>
               <span>
-                {c.sections?.length || 0} bölüm ·{' '}
-                {c.sections?.reduce((n, s) => n + (s.lessons?.length || 0), 0) || 0} ders
+                {t('detail.outline', {
+                  sections: c.sections?.length || 0,
+                  lessons: c.sections?.reduce((n, s) => n + (s.lessons?.length || 0), 0) || 0,
+                })}
               </span>
             </div>
             {c.sections?.map((section, i) => (
@@ -205,7 +209,7 @@ export default function CourseDetail() {
                 <summary>
                   <span>{String(i + 1).padStart(2, '0')}</span>
                   {section.title}
-                  <small>{section.lessons?.length || 0} ders</small>
+                  <small>{t('detail.lessonCount', { n: section.lessons?.length || 0 })}</small>
                 </summary>
                 <div>
                   {section.lessons?.map((lesson) => (
@@ -227,20 +231,22 @@ export default function CourseDetail() {
                       )}
                       <span>{lesson.title}</span>
                       <small>
-                        {lesson.previewAllowed ? 'Ön izleme' : lessonTypes[lesson.type]}
+                        {lesson.previewAllowed ? t('detail.preview') : lessonTypes[lesson.type]}
                       </small>
                       {!!lesson.durationSeconds && (
-                        <small>{Math.ceil(lesson.durationSeconds / 60)} dk</small>
+                        <small>
+                          {t('detail.minutesShort', { n: Math.ceil(lesson.durationSeconds / 60) })}
+                        </small>
                       )}
                     </button>
                   ))}
                 </div>
               </details>
             ))}
-            {!c.sections?.length && <p className="muted">Dersler henüz eklenmemiş.</p>}
+            {!c.sections?.length && <p className="muted">{t('detail.noLessons')}</p>}
           </section>
           <section className="detail-section">
-            <h2>Öğrenciler ne düşünüyor?</h2>
+            <h2>{t('detail.reviewsTitle')}</h2>
             {reviews.isPending ? (
               <Loading />
             ) : reviews.error ? (
@@ -250,7 +256,10 @@ export default function CourseDetail() {
                 {reviews.data?.content.map((r) => (
                   <article className="review" key={r.id}>
                     <div className="review-heading">
-                      <Avatar name={r.studentName || 'Öğrenci'} src={r.studentAvatarUrl} />
+                      <Avatar
+                        name={r.studentName || t('detail.studentFallback')}
+                        src={r.studentAvatarUrl}
+                      />
                       <div>
                         <strong>{r.studentName}</strong>
                         <small>{date(r.createdAt)}</small>
@@ -261,20 +270,20 @@ export default function CourseDetail() {
                           className="text-button danger"
                           disabled={moderate.isPending}
                           onClick={() => {
-                            const reason = window.prompt('Değerlendirmeyi kaldırma gerekçesi');
+                            const reason = window.prompt(t('detail.moderateReason'));
                             if (reason) moderate.mutate({ id: r.id, reason });
                           }}
                         >
-                          Moderasyonla kaldır
+                          {t('detail.moderate')}
                         </button>
                       )}
                       {session?.user.id === r.studentId && (
                         <button
                           className="icon-button danger"
-                          aria-label="Yorumu sil"
+                          aria-label={t('detail.deleteReview')}
                           disabled={remove.isPending}
                           onClick={() => {
-                            if (window.confirm('Yorumunuz silinsin mi?')) remove.mutate(r.id);
+                            if (window.confirm(t('detail.confirmDelete'))) remove.mutate(r.id);
                           }}
                         >
                           <Trash2 size={16} />
@@ -284,9 +293,7 @@ export default function CourseDetail() {
                     <p>{r.comment}</p>
                   </article>
                 ))}
-                {!reviews.data?.content.length && (
-                  <p className="muted">Henüz değerlendirme yapılmamış.</p>
-                )}
+                {!reviews.data?.content.length && <p className="muted">{t('detail.noReviews')}</p>}
                 <Pagination
                   page={reviewPage}
                   pages={reviews.data?.totalPages || 0}
@@ -300,24 +307,24 @@ export default function CourseDetail() {
               enrollment.data &&
               !reviews.data?.content.some((r) => r.studentId === session.user.id) && (
                 <form className="panel review-form" onSubmit={addReview}>
-                  <h3>Deneyimini paylaş</h3>
-                  <Field label="Puanın">
+                  <h3>{t('detail.shareTitle')}</h3>
+                  <Field label={t('detail.ratingLabel')}>
                     <select name="rating">
                       {[5, 4, 3, 2, 1].map((n) => (
                         <option key={n} value={n}>
-                          {n} yıldız
+                          {t('detail.stars', { n })}
                         </option>
                       ))}
                     </select>
                   </Field>
-                  <Field label="Yorumun">
+                  <Field label={t('detail.commentLabel')}>
                     <textarea name="comment" maxLength={2000} rows={3} />
                   </Field>
                   {review.error && <ErrorBox error={review.error} />}{' '}
                   {review.isSuccess ? (
-                    <p className="success-text">Yorumun yayınlandı.</p>
+                    <p className="success-text">{t('detail.reviewPublished')}</p>
                   ) : (
-                    <Submit busy={review.isPending}>Değerlendir</Submit>
+                    <Submit busy={review.isPending}>{t('detail.submitReview')}</Submit>
                   )}
                 </form>
               )}
@@ -327,12 +334,12 @@ export default function CourseDetail() {
           <Cover course={c} />
           <div className="purchase-body">
             <div className="purchase-price">
-              <strong>{price === 0 ? 'Ücretsiz' : money(price)}</strong>
+              <strong>{price === 0 ? t('detail.free') : money(price)}</strong>
               {c.discountPrice != null && c.discountPrice < c.price && <del>{money(c.price)}</del>}
             </div>
             {owner ? (
               <Link className="button primary" to={`/instructor/${c.id}`}>
-                Kursu düzenle <ArrowRight size={17} />
+                {t('detail.edit')} <ArrowRight size={17} />
               </Link>
             ) : enrollment.error ? (
               <ErrorBox error={enrollment.error} retry={() => void enrollment.refetch()} />
@@ -343,32 +350,35 @@ export default function CourseDetail() {
                     <progress
                       max="100"
                       value={own.progressPercentage || 0}
-                      aria-label="İlerlemen"
+                      aria-label={t('detail.progressLabel')}
                     />
                     <small>
-                      {own.completedLessons} / {own.totalLessons} ders{' '}
-                      <b>%{Math.round(own.progressPercentage || 0)}</b>
+                      {t('detail.progress', {
+                        done: own.completedLessons,
+                        total: own.totalLessons,
+                      })}{' '}
+                      <b>{t('grades.percent', { n: Math.round(own.progressPercentage || 0) })}</b>
                     </small>
                   </div>
                 )}
                 <Link className="button primary" to={own ? `/learn/${own.id}` : '/my-learning'}>
                   {own?.status === 'COMPLETED'
-                    ? 'Kursu gözden geçir'
+                    ? t('detail.review')
                     : own?.completedLessons
-                      ? 'Kursa devam et'
-                      : 'Kursa başla'}{' '}
+                      ? t('detail.continue')
+                      : t('detail.start')}{' '}
                   <ArrowRight size={17} />
                 </Link>
               </>
             ) : c.status !== 'PUBLISHED' ? (
-              <p className="notice">Bu kurs yeni kayıtlara kapalı.</p>
+              <p className="notice">{t('detail.closed')}</p>
             ) : price === 0 && session ? (
               <button
                 className="button primary"
                 disabled={join.isPending}
                 onClick={() => join.mutate()}
               >
-                {join.isPending ? 'Kayıt yapılıyor…' : 'Ücretsiz kursa katıl'}{' '}
+                {join.isPending ? t('detail.joining') : t('detail.joinFree')}{' '}
                 <ArrowRight size={17} />
               </button>
             ) : (
@@ -377,29 +387,31 @@ export default function CourseDetail() {
                 to={price === 0 ? '/login' : `/checkout/${c.id}`}
                 state={price === 0 ? { from: `/courses/${c.id}` } : undefined}
               >
-                {price === 0 ? 'Kursa katıl' : 'Kursa kaydol'} <ArrowRight size={17} />
+                {price === 0 ? t('detail.join') : t('detail.enroll')} <ArrowRight size={17} />
               </Link>
             )}
             {join.error && <ErrorBox error={join.error} />}
             {!owner && !enrollment.data && <WishButton courseId={c.id} />}
-            <p className="purchase-note">Kendi hızında öğren, istediğin zaman devam et.</p>
+            <p className="purchase-note">{t('detail.selfPacedNote')}</p>
             <div className="purchase-features">
               <span>
-                <GraduationCap size={18} /> Uzman eğitmen rehberliği
+                <GraduationCap size={18} /> {t('detail.expert')}
               </span>
               <span>
                 <Clock size={18} />{' '}
-                {c.durationMinutes ? `${c.durationMinutes} dakika içerik` : 'Kendi hızında öğrenme'}
+                {c.durationMinutes
+                  ? t('detail.minutesContent', { n: number(c.durationMinutes) })
+                  : t('detail.selfPaced')}
               </span>
               <span>
-                <Check size={18} /> İlerleme takibi ve sertifika
+                <Check size={18} /> {t('detail.certificate')}
               </span>
             </div>
             {/* Students only see published courses; the status matters to owners and reviewers. */}
             {c.status !== 'PUBLISHED' && <Badge value={c.status} />}
             {c.previewVideoUrl && (
               <button className="text-button" onClick={() => setShowTrailer(true)}>
-                <Play size={15} /> Tanıtım videosunu izle
+                <Play size={15} /> {t('detail.trailer')}
               </button>
             )}
           </div>
@@ -407,7 +419,7 @@ export default function CourseDetail() {
       </div>
       <RecommendedCourses courseId={c.id} />
       {showTrailer && c.previewVideoUrl && (
-        <Modal title="Kurs tanıtımı" onClose={() => setShowTrailer(false)}>
+        <Modal title={t('detail.trailerTitle')} onClose={() => setShowTrailer(false)}>
           <VideoPlayer src={c.previewVideoUrl} />
         </Modal>
       )}
@@ -420,10 +432,7 @@ export default function CourseDetail() {
               <ReactMarkdown>{preview.content}</ReactMarkdown>
             </div>
           ) : (
-            <Empty
-              title="İçerik henüz kullanılamıyor"
-              text="Dersi görüntülemek için kursa kaydolman veya içeriğin hazırlanmasını beklemen gerekebilir."
-            />
+            <Empty title={t('detail.unavailable')} text={t('detail.unavailableText')} />
           )}
         </Modal>
       )}

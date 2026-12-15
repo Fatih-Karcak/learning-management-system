@@ -46,11 +46,21 @@ public class CourseController {
     @PreAuthorize("hasRole('INSTRUCTOR') or hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<CourseSummaryResponse>>> getOwnCourses(
         @AuthenticationPrincipal AuthenticatedUser user,
+        @RequestParam(required = false) String group,
+        @RequestParam(required = false) String q,
         Pageable pageable
     ) {
         return ResponseEntity.ok(
-            ApiResponse.success(courseService.getOwnCourses(user.id(), pageable), "Başarılı")
+            ApiResponse.success(courseService.getOwnCourses(user.id(), group, q, pageable), "Başarılı")
         );
+    }
+
+    @GetMapping("/mine/summary")
+    @PreAuthorize("hasRole('INSTRUCTOR') or hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> ownCourseSummary(
+        @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(courseService.ownCourseSummary(user.id()), "Başarılı"));
     }
 
     @GetMapping("/categories")

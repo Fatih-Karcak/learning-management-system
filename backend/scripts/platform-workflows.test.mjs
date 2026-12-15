@@ -455,15 +455,27 @@ describe(
       });
       let notices = [];
       for (let n = 0; n < 25; n++) {
-        notices = await req("GET", "/notifications/inbox", student);
+        notices = (await req("GET", "/notifications/inbox?size=50", student)).content;
         if (notices.some((n) => n.subject === subject)) break;
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
       assert.equal(notices.filter((n) => n.subject === subject).length, 1);
       const notice = notices.find((n) => n.subject === subject);
+      assert.equal(notice.kind, "ANNOUNCEMENT");
+      const before = (await req("GET", "/notifications/inbox/unread-count", student)).unread;
+      assert.ok(before >= 1, "an unread notice must be counted");
+      const courses = await req("GET", "/notifications/inbox?category=COURSES&unread=true", student);
+      assert.ok(courses.content.some((n) => n.id === notice.id));
+      assert.ok(courses.content.every((n) => !n.read_at && ["ANNOUNCEMENT", "COURSE_PUBLISHED"].includes(n.kind)));
+      // Another user cannot mark this notice read by guessing its id.
+      await req("PUT", `/notifications/inbox/${notice.id}/read`, teacher);
+      assert.equal((await req("GET", "/notifications/inbox/unread-count", student)).unread, before);
       await req("PUT", `/notifications/inbox/${notice.id}/read`, student);
-      const read = await req("GET", "/notifications/inbox", student);
+      const read = (await req("GET", "/notifications/inbox?size=50", student)).content;
       assert.ok(read.find((n) => n.id === notice.id).read_at);
+      assert.equal((await req("GET", "/notifications/inbox/unread-count", student)).unread, before - 1);
+      await req("PUT", "/notifications/inbox/read-all", student);
+      assert.equal((await req("GET", "/notifications/inbox/unread-count", student)).unread, 0);
     });
     it("authorizes support threads and preserves staff responses", async () => {
       const ticket = await req("POST", "/users/me/tickets", student, {

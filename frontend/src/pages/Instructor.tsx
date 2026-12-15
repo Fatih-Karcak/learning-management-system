@@ -1,9 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Copy, FileVideo, Image, Plus, Trash2, Upload } from 'lucide-react';
-import { api, body, levels, safeUrl } from '../api';
-import type { Category, Course, Media, Page } from '../types';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Copy,
+  FileVideo,
+  Image,
+  Inbox,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { api, body, levels, number, safeUrl } from '../api';
+import { t } from '../i18n';
+import type { Category, Course, Media, Page, QueueSummary } from '../types';
 import VideoPlayer from '../VideoPlayer';
 import CourseWorkspace from './Workspace';
 import { VideoOperations } from './Platform';
@@ -24,80 +35,156 @@ import {
   Success,
 } from '../ui';
 
+type StudioGroup = 'REVISION' | 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'ARCHIVED';
+const studioGroups: StudioGroup[] = [
+  'REVISION',
+  'DRAFT',
+  'PENDING_REVIEW',
+  'PUBLISHED',
+  'ARCHIVED',
+];
+type StudioSummary = {
+  total: number;
+  published: number;
+  draft: number;
+  revision: number;
+  pending_review: number;
+  archived: number;
+  students: number;
+  average_rating?: number | null;
+};
+const groupCount = (s: StudioSummary, g: StudioGroup) =>
+  ({
+    REVISION: s.revision,
+    DRAFT: s.draft,
+    PENDING_REVIEW: s.pending_review,
+    PUBLISHED: s.published,
+    ARCHIVED: s.archived,
+  })[g];
+
+/** The studio lists one group at a time, filtered and paged on the server. */
 export function Instructor() {
-  const [page, setPage] = useState(0);
-  const courses = useQuery({
-    queryKey: ['own-courses', page],
-    queryFn: () => api<Page<Course>>(`/courses/mine?page=${page}&size=100&sort=createdAt,desc`),
+  const [params, setParams] = useSearchParams();
+  const summary = useQuery({
+    queryKey: ['own-courses', 'summary'],
+    queryFn: () => api<StudioSummary>('/courses/mine/summary'),
   });
-  const all = courses.data?.content || [];
-  const published = all.filter((c) => c.status === 'PUBLISHED');
-  const students = all.reduce((n, c) => n + (c.totalEnrollments || 0), 0);
-  const rated = published.filter((c) => c.totalReviews);
-  const groups = [
-    {
-      title: 'Düzeltme istenen',
-      hint: 'Yönetici geri bildirimini okuyup taslağı güncelle ve yeniden gönder.',
-      list: all.filter(
-        (c) => c.status !== 'PENDING_REVIEW' && c.reviewFeedback && c.status !== 'PUBLISHED',
+  const grading = useQuery({
+    queryKey: ['grading-summary'],
+    queryFn: () => api<QueueSummary>('/courses/assessments/grading/summary'),
+  });
+  const firstGroup =
+    (summary.data && studioGroups.find((g) => groupCount(summary.data!, g) > 0)) || 'PUBLISHED';
+  const requested = params.get('group') as StudioGroup | null;
+  const group = requested && studioGroups.includes(requested) ? requested : firstGroup;
+  const page = Math.max(0, Number(params.get('page')) || 0);
+  const q = params.get('q') || '';
+  const [query, setQuery] = useState(q);
+  const set = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  };
+  const courses = useQuery({
+    queryKey: ['own-courses', group, page, q],
+    queryFn: () =>
+      api<Page<Course>>(
+        `/courses/mine?group=${group}&page=${page}&size=12&sort=createdAt,desc${q ? `&q=${encodeURIComponent(q)}` : ''}`,
       ),
-    },
-    {
-      title: 'Taslaklar',
-      list: all.filter((c) => c.status === 'DRAFT' && !c.reviewFeedback),
-    },
-    { title: 'İncelemede', list: all.filter((c) => c.status === 'PENDING_REVIEW') },
-    { title: 'Yayında', list: published },
-    { title: 'Arşiv', list: all.filter((c) => c.status === 'ARCHIVED') },
-  ].filter((g) => g.list.length);
+    enabled: !!summary.data && summary.data.total > 0,
+    placeholderData: (previous) => previous,
+  });
+  const s = summary.data;
   return (
     <>
-      <PageTitle
-        title="Eğitmen stüdyosu"
-        description="Kurslarını hazırla, yayınla ve öğrencilerini takip et."
-      >
+      <PageTitle title={t('studio.title')} description={t('studio.description')}>
         <TemplateLauncher />
         <Link className="button primary" to="/instructor/new">
-          <Plus size={18} /> Yeni kurs oluştur
+          <Plus size={18} /> {t('studio.newCourse')}
         </Link>
       </PageTitle>
       <CourseInvitations />
-      {courses.isPending ? (
+      {summary.isPending ? (
         <Loading />
-      ) : courses.error ? (
-        <ErrorBox error={courses.error} retry={() => void courses.refetch()} />
-      ) : all.length ? (
+      ) : summary.error ? (
+        <ErrorBox error={summary.error} retry={() => void summary.refetch()} />
+      ) : s && s.total > 0 ? (
         <>
           <div className="stats-grid">
-            {[
-              ['Yayındaki kurs', published.length],
-              ['Toplam öğrenci', students],
-              ['İncelemede', all.filter((c) => c.status === 'PENDING_REVIEW').length],
-              [
-                'Ortalama puan',
-                rated.length
-                  ? (rated.reduce((n, c) => n + (c.averageRating || 0), 0) / rated.length).toFixed(
-                      1,
-                    )
-                  : '—',
-              ],
-            ].map(([label, value]) => (
-              <div className="stat-card plain" key={label}>
-                <div>
-                  <strong>{value}</strong>
-                  <p>{label}</p>
-                </div>
+            <div className="stat-card plain">
+              <div>
+                <strong>{s.published}</strong>
+                <p>{t('studio.statPublished')}</p>
               </div>
-            ))}
+            </div>
+            <div className="stat-card plain">
+              <div>
+                <strong>{s.students}</strong>
+                <p>{t('studio.statStudents')}</p>
+              </div>
+            </div>
+            <Link className="stat-card" to="/instructor/grading">
+              <span className="stat-icon">
+                <Inbox size={21} />
+              </span>
+              <div>
+                <strong>{grading.data ? grading.data.waiting : '—'}</strong>
+                <p>{t('grading.waitingStat')}</p>
+              </div>
+            </Link>
+            <div className="stat-card plain">
+              <div>
+                <strong>{s.average_rating != null ? number(s.average_rating) : '—'}</strong>
+                <p>{t('studio.statRating')}</p>
+              </div>
+            </div>
           </div>
-          {groups.map((group) => (
-            <section key={group.title} className="learning-group">
-              <h2 className="group-title">
-                {group.title} <span>{group.list.length}</span>
-              </h2>
-              {group.hint && <p className="muted">{group.hint}</p>}
-              <div className="course-grid">
-                {group.list.map((c) => (
+          <div className="filter-row">
+            <div className="feature-tabs" role="group" aria-label={t('studio.groupFilter')}>
+              {studioGroups
+                .filter((g) => groupCount(s, g) > 0 || g === group)
+                .map((g) => (
+                  <button
+                    key={g}
+                    className={`button ${group === g ? 'primary' : 'secondary'}`}
+                    aria-pressed={group === g}
+                    onClick={() => set({ group: g, page: null })}
+                  >
+                    {t(`studio.group.${g}`)}
+                    <span className="count-pill">{groupCount(s, g)}</span>
+                  </button>
+                ))}
+            </div>
+            <form
+              className="search-form"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                set({ q: query.trim() || null, page: null });
+              }}
+            >
+              <input
+                type="search"
+                aria-label={t('studio.search')}
+                placeholder={t('studio.search')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button className="button secondary small">{t('catalog.search')}</button>
+            </form>
+          </div>
+          {group === 'REVISION' && <p className="muted">{t('studio.revisionHint')}</p>}
+          {courses.isPending ? (
+            <Loading />
+          ) : courses.error ? (
+            <ErrorBox error={courses.error} retry={() => void courses.refetch()} />
+          ) : courses.data.content.length ? (
+            <>
+              <div className="course-grid" aria-busy={courses.isFetching}>
+                {courses.data.content.map((c) => (
                   <article className="course-card" key={c.id}>
                     <Cover course={c} />
                     <div className="course-card-body">
@@ -107,16 +194,16 @@ export function Instructor() {
                         <p className="feedback-snippet">“{c.reviewFeedback}”</p>
                       )}
                       <div className="card-bottom">
-                        <span>{c.totalEnrollments || 0} öğrenci</span>
+                        <span>{t('studio.students', { n: c.totalEnrollments || 0 })}</span>
                         <strong>{priceLabel(c)}</strong>
                       </div>
                       <div className="card-actions">
                         <Link className="button secondary" to={`/instructor/${c.id}`}>
-                          Düzenle <ArrowRight size={16} />
+                          {t('studio.edit')} <ArrowRight size={16} />
                         </Link>
                         {c.status === 'PUBLISHED' && (
                           <Link className="button secondary" to={`/courses/${c.id}`}>
-                            Kurs sayfası
+                            {t('studio.coursePage')}
                           </Link>
                         )}
                       </div>
@@ -124,17 +211,22 @@ export function Instructor() {
                   </article>
                 ))}
               </div>
-            </section>
-          ))}
-          <Pagination page={page} pages={courses.data.totalPages} onChange={setPage} />
+              <Pagination
+                page={page}
+                pages={courses.data.totalPages}
+                onChange={(n) => set({ page: n ? String(n) : null })}
+              />
+            </>
+          ) : (
+            <p className="empty-inline">
+              {q ? t('myLearning.noMatch', { q }) : t('studio.groupEmpty')}
+            </p>
+          )}
         </>
       ) : (
-        <Empty
-          title="İlk kursunu oluştur"
-          text="Bir taslak oluştur, bölüm ve derslerini ekle, hazır olduğunda incelemeye gönder. Onaylanınca öğrenciler kursu katalogda görür."
-        >
+        <Empty title={t('studio.emptyTitle')} text={t('studio.emptyText')}>
           <Link className="button primary" to="/instructor/new">
-            <Plus size={17} /> Kurs oluştur
+            <Plus size={17} /> {t('studio.create')}
           </Link>
         </Empty>
       )}
@@ -156,7 +248,7 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
     const discountPrice =
       f.get('discountPrice') === '' ? undefined : Number(f.get('discountPrice'));
     if (discountPrice !== undefined && discountPrice > price) {
-      setError(new Error('İndirimli fiyat normal fiyattan yüksek olamaz.'));
+      setError(new Error(t('courseForm.discountTooHigh')));
       return;
     }
     setBusy(true);
@@ -189,18 +281,18 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
   }
   return (
     <form className="panel editor-form" onSubmit={submit}>
-      <h2>Kurs bilgileri</h2>
-      <Field label="Kurs başlığı">
+      <h2>{t('courseForm.title')}</h2>
+      <Field label={t('courseForm.courseTitle')}>
         <input
           name="title"
           minLength={10}
           maxLength={200}
           required
           defaultValue={course?.title}
-          placeholder="Öğrencilerin ne öğrenecek?"
+          placeholder={t('courseForm.courseTitlePlaceholder')}
         />
       </Field>
-      <Field label="Kısa açıklama" hint="Katalogda görünen açıklama. En fazla 500 karakter.">
+      <Field label={t('courseForm.short')} hint={t('courseForm.shortHint')}>
         <textarea
           name="shortDescription"
           rows={2}
@@ -209,7 +301,7 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
           defaultValue={course?.shortDescription}
         />
       </Field>
-      <Field label="Bu kurs kimler için?">
+      <Field label={t('courseForm.audience')}>
         <textarea
           name="targetAudience"
           rows={3}
@@ -217,11 +309,11 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
           defaultValue={course?.targetAudience}
         />
       </Field>
-      <Field label="Kurs açıklaması" hint="Başlıklar ve listeler için Markdown kullanabilirsin.">
+      <Field label={t('courseForm.description')} hint={t('courseForm.descriptionHint')}>
         <RichTextEditor name="description" rows={6} required defaultValue={course?.description} />
       </Field>
       <div className="form-grid">
-        <Field label="Fiyat (₺)">
+        <Field label={t('courseForm.price')}>
           <input
             name="price"
             type="number"
@@ -232,11 +324,11 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
           />
         </Field>
         <Field
-          label="İndirimli fiyat (₺)"
+          label={t('courseForm.discount')}
           hint={
             course?.discountPrice != null
-              ? 'İndirimi kaldırmak için normal fiyatı gir.'
-              : 'İsteğe bağlı.'
+              ? t('courseForm.discountRemoveHint')
+              : t('courseForm.optional')
           }
         >
           <input
@@ -248,10 +340,10 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
           />
         </Field>
         {!course && (
-          <Field label="Kategori">
+          <Field label={t('catalog.category')}>
             <select name="categoryId" required defaultValue="">
               <option value="" disabled>
-                Kategori seç
+                {t('courseForm.chooseCategory')}
               </option>
               {categories.data?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -261,7 +353,7 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
             </select>
           </Field>
         )}
-        <Field label="Seviye">
+        <Field label={t('catalog.level')}>
           <select name="level" defaultValue={course?.level || 'ALL_LEVELS'}>
             {Object.entries(levels).map(([k, v]) => (
               <option key={k} value={k}>
@@ -271,12 +363,12 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
           </select>
         </Field>
         {!course && (
-          <Field label="Eğitim dili">
+          <Field label={t('courseForm.language')}>
             <input name="language" defaultValue="Türkçe" required />
           </Field>
         )}
       </div>
-      <Field label="Kapak görseli adresi">
+      <Field label={t('courseForm.thumbnail')}>
         <input
           name="thumbnailUrl"
           type="url"
@@ -285,15 +377,15 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
         />
       </Field>
       {!course && (
-        <Field label="Tanıtım videosu adresi">
+        <Field label={t('courseForm.previewVideo')}>
           <input name="previewVideoUrl" type="url" placeholder="https://…" />
         </Field>
       )}
       <div className="form-grid">
-        <Field label="Ön koşullar" hint="Her satıra bir madde yaz.">
+        <Field label={t('courseForm.requirements')} hint={t('courseForm.requirementsHint')}>
           <textarea name="requirements" rows={4} defaultValue={course?.requirements?.join('\n')} />
         </Field>
-        <Field label="Kazanımlar" hint="Her satıra bir kazanım yaz.">
+        <Field label={t('courseForm.outcomes')} hint={t('courseForm.outcomesHint')}>
           <textarea name="outcomes" rows={4} defaultValue={course?.outcomes?.join('\n')} />
         </Field>
       </div>
@@ -301,7 +393,9 @@ function CourseForm({ course, onSaved }: { course?: Course; onSaved: (c: Course)
         <ErrorBox error={categories.error} retry={() => void categories.refetch()} />
       )}{' '}
       {!!error && <ErrorBox error={error} />}
-      <Submit busy={busy}>{course ? 'Değişiklikleri kaydet' : 'Taslağı oluştur'}</Submit>
+      <Submit busy={busy}>
+        {course ? t('courseForm.saveChanges') : t('courseForm.createDraft')}
+      </Submit>
     </form>
   );
 }
@@ -315,12 +409,12 @@ function CreateCourseView() {
   return (
     <>
       <Link className="back-link" to="/instructor">
-        <ArrowLeft size={16} /> Kurslarım
+        <ArrowLeft size={16} /> {t('route.myCourses')}
       </Link>
       <PageTitle
-        eyebrow="EĞİTMEN STÜDYOSU"
-        title="Bilgini bir kursa dönüştür."
-        description="Önce kurs bilgilerini ekle, ardından derslerini taslakta hazırla."
+        eyebrow={t('studio.eyebrow')}
+        title={t('courseForm.createTitle')}
+        description={t('courseForm.createDescription')}
       />
       <CourseForm
         onSaved={(course) => {
@@ -367,7 +461,7 @@ export function MediaLibrary() {
     mutationFn: (id: string) => api(`/media/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['media'] });
-      setSuccess('Dosya silindi.');
+      setSuccess(t('studio.fileDeleted'));
     },
   });
   async function upload(e: FormEvent<HTMLFormElement>) {
@@ -377,20 +471,16 @@ export function MediaLibrary() {
     const files = values.getAll('file').filter((f): f is File => f instanceof File && f.size > 0);
     if (!files.length) return;
     if (files.length > 20) {
-      setError(new Error('Tek seferde en fazla 20 dosya yükleyin.'));
+      setError(new Error(t('media.tooMany')));
       return;
     }
     if (files.length > 1 && values.get('lessonId')) {
-      setError(
-        new Error(
-          'Birden çok dosya için ders seçimini kaldırın. Videoları daha sonra taslaktaki derslere ekleyin.',
-        ),
-      );
+      setError(new Error(t('media.multiWithLesson')));
       return;
     }
     const max = kind === 'image' ? 10 * 1024 * 1024 : 2 * 1024 * 1024 * 1024;
     if (files.some((f) => f.size > max)) {
-      setError(new Error('Dosyalardan biri boyut sınırını aşıyor.'));
+      setError(new Error(t('media.tooLarge')));
       return;
     }
     setBusy(true);
@@ -399,7 +489,9 @@ export function MediaLibrary() {
     let uploadedCount = 0;
     try {
       for (const file of files) {
-        setSuccess(`${uploadedCount + 1}/${files.length}: ${file.name} yükleniyor…`);
+        setSuccess(
+          t('media.uploadingFile', { n: uploadedCount + 1, total: files.length, name: file.name }),
+        );
         const data = new FormData();
         data.set('file', file);
         if (values.get('courseId')) data.set('courseId', String(values.get('courseId')));
@@ -413,8 +505,7 @@ export function MediaLibrary() {
           const lesson = workspace.document.course.sections
             ?.flatMap((s) => s.lessons)
             .find((l) => l.id === id);
-          if (!lesson)
-            throw new Error('Ders taslakta bulunamadı. Videoyu kurs düzenleyicisinden seçin.');
+          if (!lesson) throw new Error(t('media.lessonMissing'));
           lesson.videoUrl = uploaded.streamUrl;
           lesson.durationSeconds = uploaded.durationSeconds || 0;
           lesson.type = 'VIDEO';
@@ -428,14 +519,12 @@ export function MediaLibrary() {
         void client.invalidateQueries({ queryKey: ['workspace-media'] });
         void client.invalidateQueries({ queryKey: ['video-picker'] });
       }
-      setSuccess(
-        `${uploadedCount} dosya yüklendi. Videolar hazır olduğunda kurs taslağında seçip incelemeye gönderin.`,
-      );
+      setSuccess(t('media.uploaded', { n: uploadedCount }));
       form.reset();
     } catch (e) {
       setError(
         new Error(
-          `${uploadedCount}/${files.length} dosya yüklendi. ${e instanceof Error ? e.message : 'Yükleme tamamlanamadı.'}`,
+          `${t('media.partial', { n: uploadedCount, total: files.length })} ${e instanceof Error ? e.message : t('media.uploadFailed')}`,
         ),
       );
     } finally {
@@ -446,41 +535,37 @@ export function MediaLibrary() {
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
-      setSuccess('Medya bağlantısı kopyalandı.');
+      setSuccess(t('media.copied'));
     } catch {
-      setError(
-        new Error(
-          'Bağlantı kopyalanamadı. Dosya ayrıntısından bağlantıyı seçip kopyalayabilirsiniz.',
-        ),
-      );
+      setError(new Error(t('media.copyFailed')));
     }
   }
   return (
     <>
       <PageTitle
-        eyebrow="İÇERİĞİNE HAYAT VER"
-        title="Medya kitaplığı"
-        description="Görsellerini ve videolarını yükle, kurslarında kullan."
+        eyebrow={t('media.eyebrow')}
+        title={t('media.title')}
+        description={t('media.description')}
       />
       <section className="panel">
         <h2>
-          <Upload size={20} /> Yeni dosya yükle
+          <Upload size={20} /> {t('media.uploadNew')}
         </h2>
         <form onSubmit={upload}>
           <div className="form-grid">
-            <Field label="Dosya türü">
+            <Field label={t('media.kind')}>
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="image">Görsel · En fazla 10 MB</option>
-                <option value="video">Video · En fazla 2 GB</option>
+                <option value="image">{t('media.kindImage')}</option>
+                <option value="video">{t('media.kindVideo')}</option>
               </select>
             </Field>
-            <Field label="İlgili kurs">
+            <Field label={t('media.course')}>
               <select
                 name="courseId"
                 value={selectedCourse}
                 onChange={(e) => setSelectedCourse(e.target.value)}
               >
-                <option value="">Kursa bağlı değil</option>
+                <option value="">{t('media.noCourse')}</option>
                 {courses.data?.content.map((c) => (
                   <option value={c.id} key={c.id}>
                     {c.title}
@@ -489,15 +574,11 @@ export function MediaLibrary() {
               </select>
             </Field>
             <Field
-              label="İlgili ders (isteğe bağlı)"
-              hint={
-                kind === 'video'
-                  ? 'Tek video seçerseniz ders taslağı güncellenir. Yayın için taslağı incelemeye gönderin.'
-                  : undefined
-              }
+              label={t('media.lesson')}
+              hint={kind === 'video' ? t('media.lessonHint') : undefined}
             >
               <select name="lessonId" key={`${selectedCourse}-${kind}`}>
-                <option value="">Ders seçilmedi</option>
+                <option value="">{t('media.noLesson')}</option>
                 {course.data?.sections
                   ?.flatMap((s) => s.lessons || [])
                   .filter((l) => kind !== 'video' || ['VIDEO', 'ARTICLE'].includes(l.type))
@@ -508,7 +589,7 @@ export function MediaLibrary() {
                   ))}
               </select>
             </Field>
-            <Field label="Dosya seç">
+            <Field label={t('media.choose')}>
               <input
                 key={kind}
                 name="file"
@@ -520,7 +601,7 @@ export function MediaLibrary() {
             </Field>
           </div>
           {!!error && <ErrorBox error={error} />}
-          <Submit busy={busy}>{busy ? 'Dosya yükleniyor…' : 'Dosyayı yükle'}</Submit>
+          <Submit busy={busy}>{busy ? t('media.uploading') : t('media.upload')}</Submit>
         </form>
         {courses.error && <ErrorBox error={courses.error} />}{' '}
         {course.error && <ErrorBox error={course.error} />}
@@ -529,9 +610,9 @@ export function MediaLibrary() {
       {success && <Success>{success}</Success>}
       {remove.error && <ErrorBox error={remove.error} />}
       <div className="section-heading">
-        <h2>Dosyalarım</h2>
+        <h2>{t('media.mine')}</h2>
         <button className="text-button" onClick={() => void media.refetch()}>
-          Yenile
+          {t('studio.refresh')}
         </button>
       </div>
       {media.isPending ? (
@@ -561,11 +642,11 @@ export function MediaLibrary() {
                 {m.failureReason && <p className="error-text">{m.failureReason}</p>}
                 <div className="form-actions">
                   <button className="button secondary small" onClick={() => setInspect(m.id)}>
-                    Ayrıntı
+                    {t('media.details')}
                   </button>
                   <button
                     className="icon-button"
-                    aria-label="Medya bağlantısını kopyala"
+                    aria-label={t('media.copyLink')}
                     disabled={m.status !== 'READY'}
                     onClick={() => void copy(m.streamUrl)}
                   >
@@ -573,15 +654,10 @@ export function MediaLibrary() {
                   </button>
                   <button
                     className="icon-button danger"
-                    aria-label={`${m.originalFileName} dosyasını sil`}
+                    aria-label={t('media.deleteFile', { name: m.originalFileName })}
                     disabled={remove.isPending}
                     onClick={() => {
-                      if (
-                        window.confirm(
-                          'Dosya kalıcı olarak silinsin mi? Bağlı dersler etkilenebilir.',
-                        )
-                      )
-                        remove.mutate(m.id);
+                      if (window.confirm(t('media.confirmDelete'))) remove.mutate(m.id);
                     }}
                   >
                     <Trash2 size={17} />
@@ -593,13 +669,10 @@ export function MediaLibrary() {
           <Pagination page={page} pages={media.data.totalPages} onChange={setPage} />
         </>
       ) : (
-        <Empty
-          title="İçeriklerin için yer hazır."
-          text="İlk görselini veya videonu yükleyerek başla."
-        />
+        <Empty title={t('media.emptyTitle')} text={t('media.emptyText')} />
       )}
       {inspect && (
-        <Modal title="Dosya ayrıntısı" onClose={() => setInspect(undefined)}>
+        <Modal title={t('media.fileDetails')} onClose={() => setInspect(undefined)}>
           {details.isPending ? (
             <Loading />
           ) : details.error ? (
@@ -613,22 +686,19 @@ export function MediaLibrary() {
                   details.data.status === 'READY' &&
                   details.data.streamUrl && <VideoPlayer src={details.data.streamUrl} />}
                 {details.data.status === 'PROCESSING' && (
-                  <p role="status">Video işleniyor. Hazır olduğunda oynatılabilir.</p>
+                  <p role="status">{t('media.processing')}</p>
                 )}
                 {details.data.failureReason && (
                   <ErrorBox error={new Error(details.data.failureReason)} />
                 )}
-                <Field label="Medya bağlantısı">
+                <Field label={t('media.link')}>
                   <input
                     readOnly
                     value={details.data.streamUrl || ''}
                     onFocus={(e) => e.currentTarget.select()}
                   />
                 </Field>
-                <p className="muted">
-                  Video bağlantısını ders oluştururken kullanabilirsin. Görsel bağlantıları belirli
-                  bir süre için geçerlidir.
-                </p>
+                <p className="muted">{t('media.linkHelp')}</p>
               </>
             )
           )}

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { en } from './en';
+import { en, enSingular } from './en';
 import { tr, type MessageKey } from './tr';
 
 /**
@@ -57,7 +57,10 @@ export function intlLocale(locale: Locale = current) {
 }
 
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  const template = dictionaries[current][key] ?? tr[key] ?? key;
+  // English needs a singular form for "{n} …" texts; Turkish uses the same form after a number.
+  const singular =
+    current === 'en' && params && String(params.n) === '1' ? enSingular[key] : undefined;
+  const template = singular ?? dictionaries[current][key] ?? tr[key] ?? key;
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match,

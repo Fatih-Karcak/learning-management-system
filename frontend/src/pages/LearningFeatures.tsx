@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
-import { api, body, date, safeUrl, fetchResource } from '../api';
+import { api, body, date, dateTime, number, safeUrl, fetchResource } from '../api';
+import { t } from '../i18n';
 import { useAuth } from '../auth';
 import type {
   AssignmentSubmission,
@@ -14,6 +15,13 @@ import type {
   RosterRow,
 } from '../types';
 import { Badge, Empty, ErrorBox, Field, Loading, Pagination, Submit, Success } from '../ui';
+
+/** "4 min 30 s" style duration in the current language. */
+function formatDuration(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m ? (s ? t('quiz.minSec', { m, s }) : t('quiz.min', { m })) : t('quiz.sec', { s });
+}
 
 export function QuizLesson({
   courseId,
@@ -77,6 +85,8 @@ export function QuizLesson({
       }),
     onSuccess: (result) => {
       void client.invalidateQueries({ queryKey: ['quiz-attempts', lessonId] });
+      void client.invalidateQueries({ queryKey: ['assessment-plan'] });
+      void client.invalidateQueries({ queryKey: ['grade-book'] });
       if (result.passed) onCompleted();
     },
   });
@@ -84,11 +94,13 @@ export function QuizLesson({
   if (quiz.error) return <ErrorBox error={quiz.error} retry={() => void quiz.refetch()} />;
   return (
     <section className="feature-section">
-      <h3>Ders testi</h3>
+      <h3>{t('quiz.title')}</h3>
       <p>
-        Geçme puanı: %{actual!.passingScore}.
-        {quiz.data?.maxAttempts ? ` Deneme sınırı: ${quiz.data.maxAttempts}.` : ''}
-        {quiz.data?.timeLimitSeconds ? ` Süre: ${quiz.data.timeLimitSeconds} saniye.` : ''}
+        {t('quiz.passing', { n: actual!.passingScore })}
+        {quiz.data?.maxAttempts ? ` ${t('quiz.maxAttempts', { n: quiz.data.maxAttempts })}` : ''}
+        {quiz.data?.timeLimitSeconds
+          ? ` ${t('quiz.timeLimit', { n: formatDuration(quiz.data.timeLimitSeconds) })}`
+          : ''}
       </p>
       {managed && !active ? (
         <button
@@ -96,7 +108,7 @@ export function QuizLesson({
           disabled={start.isPending}
           onClick={() => start.mutate()}
         >
-          Testi başlat / devam et
+          {t('quiz.start')}
         </button>
       ) : (
         <form
@@ -106,7 +118,7 @@ export function QuizLesson({
           }}
         >
           {active && quiz.data?.timeLimitSeconds && (
-            <p role="timer">Kalan süre: {remaining} saniye</p>
+            <p role="timer">{t('quiz.remaining', { time: formatDuration(remaining ?? 0) })}</p>
           )}
           <fieldset
             disabled={expired || submit.isSuccess || submit.isPending}
@@ -131,18 +143,18 @@ export function QuizLesson({
                 ))}
               </fieldset>
             ))}
-            <Submit busy={submit.isPending}>Testi gönder</Submit>
+            <Submit busy={submit.isPending}>{t('quiz.submit')}</Submit>
           </fieldset>
           {submit.error && <ErrorBox error={submit.error} />}{' '}
           {submit.data && (
             <div className={`notice ${submit.data.passed ? 'success' : 'warning'}`} role="status">
-              Puanın: %{submit.data.score}.{' '}
-              {submit.data.passed ? 'Testi geçtin; ders tamamlandı.' : 'Geçme puanına ulaşamadın.'}
+              {t('quiz.score', { n: number(submit.data.score) })}{' '}
+              {submit.data.passed ? t('quiz.passed') : t('quiz.notPassed')}
               <ul>
                 {submit.data.feedback?.map((f) => (
                   <li key={f.questionId}>
                     {actual!.questions.find((q) => q.id === f.questionId)?.prompt}:{' '}
-                    {f.correct ? 'Doğru' : 'Tekrar çalış'}
+                    {f.correct ? t('quiz.correct') : t('quiz.studyAgain')}
                     {f.explanation ? ` — ${f.explanation}` : ''}
                   </li>
                 ))}
@@ -151,14 +163,14 @@ export function QuizLesson({
           )}
           {(submit.isSuccess || expired) && (
             <>
-              <p>{expired ? 'Test süresi doldu. Yeni deneme kalan haklarından düşer.' : ''}</p>
+              <p>{expired ? t('quiz.expired') : ''}</p>
               <button
                 type="button"
                 className="button secondary"
                 disabled={start.isPending}
                 onClick={() => (managed ? start.mutate() : (submit.reset(), setAnswers({})))}
               >
-                Yeniden dene
+                {t('quiz.retry')}
               </button>
             </>
           )}
@@ -168,11 +180,13 @@ export function QuizLesson({
       {attempts.error && <ErrorBox error={attempts.error} />}{' '}
       {!!attempts.data?.length && (
         <details>
-          <summary>Önceki denemeler ({attempts.data.length})</summary>
+          <summary>{t('quiz.previous', { n: attempts.data.length })}</summary>
           <ul>
             {attempts.data.map((a) => (
               <li key={a.id}>
-                %{a.score} · {a.passed ? 'Geçti' : 'Tekrar dene'}
+                {t('grades.percent', { n: number(a.score) })} ·{' '}
+                {a.passed ? t('grades.passed') : t('grades.notPassedYet')}
+                {a.created_at ? ` · ${dateTime(a.created_at)}` : ''}
               </li>
             ))}
           </ul>
@@ -216,6 +230,8 @@ export function AssignmentLesson({
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['assignment', lessonId] });
       void client.invalidateQueries({ queryKey: ['assignment-history', lessonId] });
+      void client.invalidateQueries({ queryKey: ['assessment-plan'] });
+      void client.invalidateQueries({ queryKey: ['grade-book'] });
       onCompleted();
     },
   });
@@ -225,33 +241,38 @@ export function AssignmentLesson({
   const s = submission.data;
   return (
     <section className="feature-section">
-      <h3>Ödev teslimi</h3>
+      <h3>{t('assignment.title')}</h3>
       {!!history.data?.length && (
         <details>
-          <summary>Teslim geçmişi ({history.data.length})</summary>
+          <summary>{t('assignment.history', { n: history.data.length })}</summary>
           {history.data.map((h) => (
             <article className="notice" key={h.id}>
-              <small>{date(h.created_at)}</small>
+              <small>{dateTime(h.created_at)}</small>
               <p className="pre-wrap">{h.content}</p>
-              {h.feedback && <p>Eğitmen: {h.feedback}</p>}
+              {h.feedback && <p>{t('assignment.instructorSaid', { text: h.feedback })}</p>}
             </article>
           ))}
         </details>
       )}
       {s && (
         <>
-          <Badge value={s.status} />
-          {s.score != null && <p>Puan: {s.score}/100</p>}
+          <Badge value={s.status} />{' '}
+          <small className="muted">
+            {t('plan.submittedAt', { date: dateTime(s.submittedAt) })}
+          </small>
+          {s.score != null && s.status !== 'SUBMITTED' && (
+            <p>{t('assignment.score', { n: s.score })}</p>
+          )}
           {s.feedback && (
             <div className="notice">
-              <b>Eğitmen geri bildirimi</b>
+              <b>{t('assignment.feedback')}</b>
               <p>{s.feedback}</p>
             </div>
           )}
         </>
       )}
       {s?.status === 'ACCEPTED' ? (
-        <Success>Ödevin kabul edildi. Ders tamamlandı.</Success>
+        <Success>{t('assignment.accepted')}</Success>
       ) : (
         <form
           key={s?.submittedAt || 'new'}
@@ -266,7 +287,7 @@ export function AssignmentLesson({
             });
           }}
         >
-          <Field label="Ödev yanıtın">
+          <Field label={t('assignment.answer')}>
             <textarea
               name="content"
               rows={6}
@@ -278,7 +299,7 @@ export function AssignmentLesson({
           {s?.attachmentUrl?.startsWith('/api/v1/media/resources/') && (
             <ProtectedDownload url={s.attachmentUrl} />
           )}
-          <Field label="Ödev dosyası (PDF veya TXT, en fazla 25 MB)">
+          <Field label={t('assignment.file')}>
             <input
               type="file"
               accept=".pdf,.txt"
@@ -306,14 +327,10 @@ export function AssignmentLesson({
               }}
             />
           </Field>
-          {attachment && (
-            <p className="notice success">
-              Dosya yüklendi. Ödevi gönderdiğinde teslimine eklenecek.
-            </p>
-          )}
+          {attachment && <p className="notice success">{t('assignment.fileUploaded')}</p>}
           {!!uploadError && <ErrorBox error={uploadError} />}{' '}
-          {uploading && <p role="status">Dosya yükleniyor…</p>}
-          <Field label="Çalışma bağlantısı (isteğe bağlı)">
+          {uploading && <p role="status">{t('assignment.uploading')}</p>}
+          <Field label={t('assignment.link')}>
             <input
               name="attachmentUrl"
               type="url"
@@ -324,7 +341,7 @@ export function AssignmentLesson({
           </Field>
           {send.error && <ErrorBox error={send.error} />}
           <Submit busy={send.isPending || uploading}>
-            {s ? 'Ödevi güncelle' : 'Ödevi gönder'}
+            {s ? t('assignment.update') : t('assignment.send')}
           </Submit>
         </form>
       )}
@@ -349,8 +366,14 @@ export function AssignmentGrading({ courseId, lessonId }: { courseId: string; le
       status: string;
       score: number | null;
       feedback: string;
+      revision?: number;
     }) => api(`${path}/${id}`, { method: 'PUT', body: body(data) }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['assignment-grading', lessonId] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['assignment-grading', lessonId] });
+      void client.invalidateQueries({ queryKey: ['grading-queue'] });
+      void client.invalidateQueries({ queryKey: ['grading-summary'] });
+    },
+    onError: () => void client.invalidateQueries({ queryKey: ['assignment-grading', lessonId] }),
   });
   if (submissions.isPending) return <Loading />;
   if (submissions.error) return <ErrorBox error={submissions.error} />;
@@ -370,7 +393,7 @@ export function AssignmentGrading({ courseId, lessonId }: { courseId: string; le
             ) : (
               safeUrl(s.attachmentUrl) && (
                 <a href={safeUrl(s.attachmentUrl)} target="_blank" rel="noreferrer">
-                  Çalışmayı aç
+                  {t('grading.openLink')}
                 </a>
               )
             )}
@@ -383,32 +406,33 @@ export function AssignmentGrading({ courseId, lessonId }: { courseId: string; le
                   status: String(f.get('status')),
                   score: f.get('score') ? Number(f.get('score')) : null,
                   feedback: String(f.get('feedback') || ''),
+                  revision: s.revision,
                 });
               }}
             >
-              <Field label={`${s.studentName}, değerlendirme`}>
+              <Field label={t('grading.decisionFor', { name: s.studentName })}>
                 <select
                   name="status"
                   defaultValue={s.status === 'CHANGES_REQUESTED' ? 'CHANGES_REQUESTED' : 'ACCEPTED'}
                 >
-                  <option value="ACCEPTED">Kabul et ve dersi tamamla</option>
+                  <option value="ACCEPTED">{t('grading.accept')}</option>
                   <option value="CHANGES_REQUESTED" disabled={s.status === 'ACCEPTED'}>
-                    Düzeltme iste
+                    {t('grading.requestChanges')}
                   </option>
                 </select>
               </Field>
-              <Field label={`${s.studentName}, puan`}>
+              <Field label={t('grading.scoreFor', { name: s.studentName })}>
                 <input name="score" type="number" min={0} max={100} defaultValue={s.score} />
               </Field>
-              <Field label={`${s.studentName}, geri bildirim`}>
+              <Field label={t('grading.feedbackFor', { name: s.studentName })}>
                 <textarea name="feedback" maxLength={10000} defaultValue={s.feedback} />
               </Field>
-              <Submit busy={grade.isPending}>Değerlendirmeyi kaydet</Submit>
+              <Submit busy={grade.isPending}>{t('grading.save')}</Submit>
             </form>
           </article>
         ))
       ) : (
-        <Empty title="Henüz ödev teslim edilmedi" text="Öğrencilerin çalışmaları burada görünür." />
+        <Empty title={t('grading.lessonEmptyTitle')} text={t('grading.lessonEmptyText')} />
       )}
       <Pagination page={page} pages={submissions.data?.totalPages || 0} onChange={setPage} />
     </>
@@ -460,11 +484,11 @@ export function LessonNotes({
   });
   return (
     <section className="feature-section">
-      <h3>Kişisel ders notlarım</h3>
+      <h3>{t('notes.title')}</h3>
       <p className="muted">
-        Notlarını yalnızca sen görebilirsin.
+        {t('notes.private')}
         {timestamped &&
-          ` Yeni not videonun ${Math.floor(position / 60)}:${String(Math.floor(position) % 60).padStart(2, '0')} anına eklenir.`}
+          ` ${t('notes.attachedAt', { time: `${Math.floor(position / 60)}:${String(Math.floor(position) % 60).padStart(2, '0')}` })}`}
       </p>
       <form
         key={editing?.id || String(save.isSuccess)}
@@ -473,7 +497,7 @@ export function LessonNotes({
           save.mutate(String(new FormData(e.currentTarget).get('content')));
         }}
       >
-        <Field label="Ders notun">
+        <Field label={t('notes.field')}>
           <textarea
             name="content"
             required
@@ -482,10 +506,10 @@ export function LessonNotes({
             defaultValue={editing?.content}
           />
         </Field>
-        <Submit busy={save.isPending}>{editing ? 'Notu güncelle' : 'Not ekle'}</Submit>
+        <Submit busy={save.isPending}>{editing ? t('notes.update') : t('notes.add')}</Submit>
         {editing && (
           <button type="button" className="text-button" onClick={() => setEditing(undefined)}>
-            Vazgeç
+            {t('common.cancel')}
           </button>
         )}
       </form>
@@ -505,14 +529,14 @@ export function LessonNotes({
             <p>{note.content}</p>
             <div className="form-actions">
               <button className="text-button" onClick={() => setEditing(note)}>
-                Notu düzenle
+                {t('notes.edit')}
               </button>
               <button
                 className="text-button danger"
                 disabled={remove.isPending}
                 onClick={() => remove.mutate(note.id)}
               >
-                Notu sil
+                {t('notes.delete')}
               </button>
             </div>
           </article>
@@ -582,9 +606,9 @@ export function CourseDiscussion({
   });
   return (
     <section className="feature-section">
-      <h3>Soru-cevap</h3>
+      <h3>{t('learning.tabQuestions')}</h3>
       <div className="form-grid">
-        <Field label="Sorularda ara">
+        <Field label={t('qa.search')}>
           <input
             value={query}
             onChange={(e) => {
@@ -602,7 +626,7 @@ export function CourseDiscussion({
               setPage(0);
             }}
           />
-          Yalnızca yanıtsız sorular
+          {t('qa.unansweredOnly')}
         </label>
       </div>
       {questions.isPending ? (
@@ -618,8 +642,8 @@ export function CourseDiscussion({
           >
             <strong>{question.title}</strong>
             <span>
-              {question.authorName} · {question.replyCount} yanıt{' '}
-              {question.acceptedReplyId ? '· Çözüldü' : ''}
+              {question.authorName} · {t('qa.replies', { n: question.replyCount })}
+              {question.acceptedReplyId ? ` · ${t('qa.solved')}` : ''}
             </span>
           </button>
         ))
@@ -637,7 +661,7 @@ export function CourseDiscussion({
             replies.data?.map((r) => (
               <div className="note-item" key={r.id}>
                 <b>
-                  {r.authorName} {r.instructor ? '· Eğitmen' : ''}
+                  {r.authorName} {r.instructor ? `· ${t('qa.instructor')}` : ''}
                 </b>
                 <p>{r.content}</p>
                 {open.acceptedReplyId === r.id ? (
@@ -647,7 +671,7 @@ export function CourseDiscussion({
                     session?.user.id === instructorId ||
                     session?.user.role === 'ADMIN') && (
                     <button className="text-button" onClick={() => accept.mutate(r.id)}>
-                      Yanıtı kabul et
+                      {t('qa.accept')}
                     </button>
                   )
                 )}
@@ -661,10 +685,10 @@ export function CourseDiscussion({
               reply.mutate(String(new FormData(e.currentTarget).get('content')));
             }}
           >
-            <Field label="Yanıtın">
+            <Field label={t('qa.yourReply')}>
               <textarea name="content" required maxLength={10000} />
             </Field>
-            <Submit busy={reply.isPending}>Yanıt gönder</Submit>
+            <Submit busy={reply.isPending}>{t('qa.sendReply')}</Submit>
           </form>
           {(session?.user.id === open.authorId ||
             session?.user.id === instructorId ||
@@ -673,10 +697,10 @@ export function CourseDiscussion({
               className="text-button danger"
               disabled={remove.isPending}
               onClick={() => {
-                if (window.confirm('Soru ve yanıtları silinsin mi?')) remove.mutate(open.id);
+                if (window.confirm(t('qa.confirmDelete'))) remove.mutate(open.id);
               }}
             >
-              Soruyu sil
+              {t('qa.delete')}
             </button>
           )}
         </article>
@@ -685,7 +709,7 @@ export function CourseDiscussion({
         <ErrorBox error={error} key={i} />
       ))}
       <details>
-        <summary>Yeni soru sor</summary>
+        <summary>{t('qa.ask')}</summary>
         <form
           key={String(ask.isSuccess)}
           onSubmit={(e) => {
@@ -698,13 +722,13 @@ export function CourseDiscussion({
             });
           }}
         >
-          <Field label="Soru başlığı">
+          <Field label={t('qa.titleField')}>
             <input name="title" required maxLength={200} />
           </Field>
-          <Field label="Sorunun ayrıntısı">
+          <Field label={t('qa.detailField')}>
             <textarea name="content" required maxLength={10000} rows={4} />
           </Field>
-          <Submit busy={ask.isPending}>Soruyu gönder</Submit>
+          <Submit busy={ask.isPending}>{t('qa.submit')}</Submit>
         </form>
       </details>
     </section>
@@ -727,7 +751,7 @@ export function CourseStudents({ courseId }: { courseId: string }) {
   });
   return (
     <section className="panel">
-      <h2>Öğrenciler ve ilerleme</h2>
+      <h2>{t('roster.title')}</h2>
       {revoke.error && <ErrorBox error={revoke.error} />}{' '}
       {students.isPending ? (
         <Loading />
@@ -735,16 +759,16 @@ export function CourseStudents({ courseId }: { courseId: string }) {
         <ErrorBox error={students.error} />
       ) : (
         <>
-          <p>{students.data?.totalElements || 0} kayıt</p>
+          <p>{t('roster.count', { n: students.data?.totalElements || 0 })}</p>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Öğrenci</th>
-                  <th>Durum</th>
-                  <th>İlerleme</th>
-                  <th>Son erişim</th>
-                  {session?.user.role === 'ADMIN' && <th>İşlem</th>}
+                  <th>{t('grading.colStudent')}</th>
+                  <th>{t('plan.colStatus')}</th>
+                  <th>{t('roster.progress')}</th>
+                  <th>{t('roster.lastAccess')}</th>
+                  {session?.user.role === 'ADMIN' && <th>{t('roster.action')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -761,22 +785,25 @@ export function CourseStudents({ courseId }: { courseId: string }) {
                       <progress value={e.progressPercentage || 0} max={100} />
                       <span>
                         {' '}
-                        %{Math.round(e.progressPercentage || 0)} · {e.completedLessons}/
-                        {e.totalLessons} ders
+                        {t('grades.percent', { n: Math.round(e.progressPercentage || 0) })} ·{' '}
+                        {t('dashboard.lessonsDone', {
+                          done: e.completedLessons,
+                          total: e.totalLessons,
+                        })}
                       </span>
                     </td>
-                    <td>{e.lastAccessedAt ? date(e.lastAccessedAt) : 'Henüz başlamadı'}</td>
+                    <td>{e.lastAccessedAt ? date(e.lastAccessedAt) : t('roster.notStarted')}</td>
                     {session?.user.role === 'ADMIN' && (
                       <td>
                         <button
                           className="text-button danger"
                           disabled={revoke.isPending || !['ACTIVE', 'COMPLETED'].includes(e.status)}
                           onClick={() => {
-                            const reason = window.prompt('Kayıt iptal gerekçesi');
+                            const reason = window.prompt(t('roster.revokeReason'));
                             if (reason?.trim()) revoke.mutate({ id: e.id, reason });
                           }}
                         >
-                          Kaydı iptal et
+                          {t('roster.revoke')}
                         </button>
                       </td>
                     )}
@@ -792,7 +819,7 @@ export function CourseStudents({ courseId }: { courseId: string }) {
   );
 }
 
-function ProtectedDownload({ url }: { url: string }) {
+export function ProtectedDownload({ url }: { url: string }) {
   const [error, setError] = useState<unknown>();
   return (
     <>
@@ -803,7 +830,7 @@ function ProtectedDownload({ url }: { url: string }) {
             const blob = await fetchResource(url);
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
-            link.download = 'odev-dosyasi';
+            link.download = t('assignment.downloadName');
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 10000);
           } catch (e) {
@@ -811,7 +838,7 @@ function ProtectedDownload({ url }: { url: string }) {
           }
         }}
       >
-        Ödev dosyasını indir
+        {t('assignment.download')}
       </button>
       {!!error && <ErrorBox error={error} />}
     </>

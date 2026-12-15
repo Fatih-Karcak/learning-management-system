@@ -18,6 +18,22 @@ class AdminScopeTest {
     }
 
     @Test
+    void limitedAdministratorsCannotReadOrGradeStudentWork() {
+        for (var scope : java.util.List.of("SUPPORT", "MODERATION"))
+            for (var method : java.util.List.of("GET", "PUT"))
+                for (var path : java.util.List.of(
+                    "/api/v1/courses/c/lessons/l/assignment/submissions",
+                    "/api/v1/courses/c/lessons/l/assignment/submissions/s",
+                    "/api/v1/courses/c/lessons/l/assignment/history",
+                    "/api/v1/courses/assessments/grading",
+                    "/api/v1/courses/assessments/my/grades"
+                ))
+                    assertFalse(AdminScopeService.allows(scope, path, method), scope + " " + method + " " + path);
+        assertTrue(AdminScopeService.allows("FULL", "/api/v1/courses/assessments/grading", "GET"));
+        assertTrue(AdminScopeService.allows("MODERATION", "/api/v1/courses/c/workspace", "GET"));
+    }
+
+    @Test
     void supportCannotPromoteUsersOrApproveCourses() {
         assertFalse(
             AdminScopeService.allows(

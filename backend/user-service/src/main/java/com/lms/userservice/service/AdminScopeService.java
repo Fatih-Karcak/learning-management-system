@@ -35,6 +35,14 @@ public class AdminScopeService {
                 path.contains("/templates") ||
                 path.equals("/api/v1/courses/invitations"))
         ) return false;
+        // Student work and grades are not moderation or support material: only FULL admins
+        // (handled above) and the course's own instructor may read or grade them.
+        if (
+            path.startsWith("/api/v1/courses/") &&
+            (path.contains("/assignment/submissions") ||
+                path.contains("/assignment/history") ||
+                path.startsWith("/api/v1/courses/assessments/"))
+        ) return false;
         if ("MODERATION".equals(scope)) return (
             path.startsWith("/api/v1/courses/") ||
             path.startsWith("/api/v1/reviews/") ||

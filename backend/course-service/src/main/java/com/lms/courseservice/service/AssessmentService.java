@@ -92,7 +92,7 @@ public class AssessmentService {
         boolean passed,
         int correct,
         int total,
-        LocalDateTime createdAt,
+        java.time.Instant createdAt,
         List<QuestionFeedback> feedback
     ) {}
 
@@ -107,11 +107,20 @@ public class AssessmentService {
         CHANGES_REQUESTED,
     }
 
+    /**
+     * {@code revision} is the submission revision the grader looked at. It is optional for older
+     * clients; when sent, a grade for a submission that changed since is refused with 409.
+     */
     public record Grade(
         @NotNull GradeStatus status,
         @Min(0) @Max(100) Integer score,
-        @Size(max = 10000) String feedback
-    ) {}
+        @Size(max = 10000) String feedback,
+        Integer revision
+    ) {
+        public Grade(GradeStatus status, Integer score, String feedback) {
+            this(status, score, feedback, null);
+        }
+    }
 
     public record Submission(
         UUID id,
@@ -123,9 +132,39 @@ public class AssessmentService {
         String status,
         Integer score,
         String feedback,
-        LocalDateTime submittedAt,
-        LocalDateTime gradedAt
+        java.time.Instant submittedAt,
+        java.time.Instant gradedAt,
+        int revision
     ) {}
+
+    /** SQL expression for "now" as a UTC wall-clock value, for the legacy TIMESTAMP columns. */
+    private static final String UTC_NOW = "(now() at time zone 'utc')";
+
+    /** The open/close window of an assessment lesson: {opensAt, dueAt}, either may be null. */
+    java.time.Instant[] window(UUID lesson) {
+        var rows = jdbc.query(
+            "select opens_at,due_at from assessment_deadlines where lesson_id=?",
+            (r, i) -> new java.time.Instant[] {
+                AssessmentPlanService.instant(r, "opens_at"),
+                AssessmentPlanService.instant(r, "due_at"),
+            },
+            lesson
+        );
+        return rows == null || rows.isEmpty() ? new java.time.Instant[] { null, null } : rows.getFirst();
+    }
+
+    /** Refuses quiz work outside the instructor's window. Enforced here, never only in the UI. */
+    private java.time.Instant requireQuizOpen(UUID lesson) {
+        var window = window(lesson);
+        var now = java.time.Instant.now();
+        if (window[0] != null && now.isBefore(window[0])) throw new IllegalStateException(
+            "Bu test henüz açılmadı"
+        );
+        if (window[1] != null && now.isAfter(window[1])) throw new IllegalStateException(
+            "Bu testin son tarihi geçti"
+        );
+        return window[1];
+    }
 
     private Lesson require(
         UUID course,
@@ -246,7 +285,7 @@ public class AssessmentService {
         verifyEnrollment(input.enrollmentId(), course, user.id());
         jdbc.queryForList("select id from lessons where id=? for update", lesson);
         var active = jdbc.queryForList(
-            "select * from quiz_sessions where lesson_id=? and student_id=? and enrollment_id=? and not submitted and expires_at>now() order by created_at desc limit 1",
+            "select * from quiz_sessions where lesson_id=? and student_id=? and enrollment_id=? and not submitted and expires_at>" + UTC_NOW + " order by created_at desc limit 1",
             lesson,
             user.id(),
             input.enrollmentId()
@@ -261,6 +300,7 @@ public class AssessmentService {
                 publicQuiz(json.readValue((String) a.get("definition"), Quiz.class))
             );
         }
+        var due = requireQuizOpen(lesson);
         var definition = definition(lesson);
         if (definition.maxAttempts() != null) {
             int used = jdbc.queryForObject(
@@ -294,6 +334,11 @@ public class AssessmentService {
         var expiry = LocalDateTime.now(java.time.Clock.systemUTC()).plusSeconds(
             quiz.timeLimitSeconds() == null ? 86400 : quiz.timeLimitSeconds()
         );
+        // A session never outlives the quiz's due date.
+        if (due != null) {
+            var closes = LocalDateTime.ofInstant(due, java.time.ZoneOffset.UTC);
+            if (closes.isBefore(expiry)) expiry = closes;
+        }
         jdbc.update(
             "insert into quiz_sessions(id,lesson_id,student_id,enrollment_id,definition,expires_at) values(?,?,?,?,?,?)",
             id,
@@ -338,6 +383,7 @@ public class AssessmentService {
                 quiz.questionCount() != null ||
                 quiz.randomize()
             ) throw new IllegalArgumentException("Önce testi başlatın");
+            requireQuizOpen(lessonId);
         }
         if (input.answers().size() != quiz.questions().size()) throw new IllegalArgumentException(
             "Tüm soruları yanıtlayın"
@@ -363,7 +409,7 @@ public class AssessmentService {
         if (passed) complete(input.enrollmentId(), lesson, user.id());
         UUID id = UUID.randomUUID();
         jdbc.update(
-            "insert into quiz_attempts(id,lesson_id,student_id,enrollment_id,answers,score,passed) values(?,?,?,?,?,?,?)",
+            "insert into quiz_attempts(id,lesson_id,student_id,enrollment_id,answers,score,passed,created_at) values(?,?,?,?,?,?,?," + UTC_NOW + ")",
             id,
             lessonId,
             user.id(),
@@ -388,7 +434,7 @@ public class AssessmentService {
             passed,
             correct,
             quiz.questions().size(),
-            LocalDateTime.now(java.time.Clock.systemUTC()),
+            java.time.Instant.now(),
             feedback
         );
     }
@@ -436,8 +482,16 @@ public class AssessmentService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> attempts(UUID course, UUID lesson, AuthenticatedUser user) {
         require(course, lesson, LessonType.QUIZ, user, false);
-        return jdbc.queryForList(
+        return jdbc.query(
             "select id,score,passed,created_at from quiz_attempts where lesson_id=? and student_id=? order by created_at desc limit 20",
+            (r, i) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", r.getObject("id", UUID.class));
+                row.put("score", r.getDouble("score"));
+                row.put("passed", r.getBoolean("passed"));
+                row.put("created_at", AssessmentPlanService.utc(r, "created_at"));
+                return row;
+            },
             lesson,
             user.id()
         );
@@ -455,8 +509,9 @@ public class AssessmentService {
             r.getString("status"),
             r.getObject("score", Integer.class),
             r.getString("feedback"),
-            r.getTimestamp("submitted_at").toLocalDateTime(),
-            graded == null ? null : graded.toLocalDateTime()
+            r.getTimestamp("submitted_at").toLocalDateTime().toInstant(java.time.ZoneOffset.UTC),
+            graded == null ? null : graded.toLocalDateTime().toInstant(java.time.ZoneOffset.UTC),
+            r.getInt("revision")
         );
     }
 
@@ -477,8 +532,13 @@ public class AssessmentService {
 
     @Transactional
     public Submission submit(UUID course, UUID lesson, SubmissionInput input, AuthenticatedUser user) {
-        require(course, lesson, LessonType.ASSIGNMENT, user, false);
+        var actual = require(course, lesson, LessonType.ASSIGNMENT, user, false);
         verifyEnrollment(input.enrollmentId(), course, user.id());
+        // Late work is accepted and flagged (submitted_at > due_at); early work is not.
+        var window = window(lesson);
+        if (window[0] != null && java.time.Instant.now().isBefore(window[0])) throw new IllegalStateException(
+            "Bu ödev henüz teslime açılmadı"
+        );
         if (
             input.attachmentUrl() != null &&
             input.attachmentUrl().matches("^/api/v1/media/resources/[0-9a-fA-F-]{36}$")
@@ -507,8 +567,8 @@ public class AssessmentService {
             user.id()
         );
         int changed = jdbc.update(
-            "insert into assignment_submissions(id,lesson_id,student_id,student_name,enrollment_id,content,attachment_url) values(?,?,?,?,?,?,?) " +
-                "on conflict(lesson_id,student_id) do update set content=excluded.content,attachment_url=excluded.attachment_url,status='SUBMITTED',score=null,feedback=null,submitted_at=now(),graded_at=null where assignment_submissions.status<>'ACCEPTED'",
+            "insert into assignment_submissions(id,lesson_id,student_id,student_name,enrollment_id,content,attachment_url,submitted_at) values(?,?,?,?,?,?,?," + UTC_NOW + ") " +
+                "on conflict(lesson_id,student_id) do update set content=excluded.content,attachment_url=excluded.attachment_url,status='SUBMITTED',score=null,feedback=null,submitted_at=" + UTC_NOW + ",graded_at=null,graded_by=null,revision=assignment_submissions.revision+1 where assignment_submissions.status<>'ACCEPTED'",
             UUID.randomUUID(),
             lesson,
             user.id(),
@@ -518,7 +578,21 @@ public class AssessmentService {
             input.attachmentUrl()
         );
         if (changed == 0) throw new IllegalStateException("Onaylanmış ödev tekrar gönderilemez");
-        return mine(course, lesson, user);
+        var saved = mine(course, lesson, user);
+        var instructor = actual.getSection().getCourse().getInstructorId();
+        if (instructor != null && !instructor.equals(user.id())) events.enqueue(
+            new com.lms.courseservice.event.PlatformNotice(
+                UUID.randomUUID(),
+                instructor,
+                course,
+                "Değerlendirme bekleyen ödev",
+                user.displayName() + " · " + actual.getTitle(),
+                "/instructor/grading?submission=" + saved.id(),
+                "ASSIGNMENT_SUBMITTED",
+                null
+            )
+        );
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -583,6 +657,9 @@ public class AssessmentService {
             .stream()
             .findFirst()
             .orElseThrow(() -> new CourseNotFoundException("Ödev bulunamadı"));
+        if (grade.revision() != null && grade.revision() != submission.revision()) throw new IllegalStateException(
+            "Bu teslim siz açtıktan sonra değişti. Güncel hâlini görüp yeniden değerlendirin."
+        );
         if (
             "ACCEPTED".equals(submission.status()) && grade.status() != GradeStatus.ACCEPTED
         ) throw new IllegalStateException("Tamamlanmış ödevin kabulü geri alınamaz");
@@ -596,10 +673,11 @@ public class AssessmentService {
             submission.studentId()
         );
         jdbc.update(
-            "update assignment_submissions set status=?,score=?,feedback=?,graded_at=now() where id=?",
+            "update assignment_submissions set status=?,score=?,feedback=?,graded_at=" + UTC_NOW + ",graded_by=?,revision=revision+1 where id=?",
             grade.status().name(),
             grade.score(),
-            grade.feedback(),
+            grade.feedback() == null || grade.feedback().isBlank() ? null : grade.feedback().trim(),
+            user.id(),
             submissionId
         );
         events.enqueue(
@@ -608,8 +686,9 @@ public class AssessmentService {
                 submission.studentId(),
                 course,
                 "Ödeviniz değerlendirildi",
-                grade.feedback() == null ? grade.status().name() : grade.feedback(),
-                "/courses/" + course,
+                lesson.getTitle() +
+                (grade.feedback() == null || grade.feedback().isBlank() ? "" : "\n\n" + grade.feedback().trim()),
+                "/learn/" + submission.enrollmentId() + "?lesson=" + lessonId,
                 "ASSIGNMENT_GRADED",
                 null
             )

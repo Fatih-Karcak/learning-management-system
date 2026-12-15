@@ -19,13 +19,14 @@ import {
 import { CourseStudents } from './LearningFeatures';
 import { adminLinksFor } from '../routeMeta';
 import CourseWorkspace from './Workspace';
+import { t } from '../i18n';
 
 export function AdminNavigation() {
   const scope = useAuth().session?.user.adminScope || 'FULL';
   const links = adminLinksFor(scope);
   if (links.length < 2) return null;
   return (
-    <nav className="feature-tabs admin-tabs" aria-label="Yönetim sayfaları">
+    <nav className="feature-tabs admin-tabs" aria-label={t('admin.navLabel')}>
       {links.map(({ to, label }) => (
         <NavLink end={to === '/admin'} key={to} to={to} className="button secondary small">
           {label}
@@ -57,9 +58,9 @@ function FullAdminDashboard() {
   return (
     <>
       <PageTitle
-        eyebrow="PLATFORM YÖNETİMİ"
-        title="Yönetici paneli"
-        description="Kullanıcıları, kurs kalitesini ve öğrenme sonuçlarını yönet."
+        eyebrow={t('admin.eyebrow')}
+        title={t('admin.title')}
+        description={t('admin.description')}
       />
       <AdminNavigation />
       {data.isPending ? (
@@ -70,12 +71,12 @@ function FullAdminDashboard() {
         <>
           <div className="stats-grid">
             {[
-              ['Kullanıcılar', data.data!.users.total],
-              ['Eğitmenler', data.data!.users.instructors],
-              ['Onay bekleyen kurs', data.data!.courses.pending],
-              ['Yayındaki kurs', data.data!.courses.published],
-              ['Aktif kayıt', data.data!.enrollments.active],
-              ['Tamamlanan kayıt', data.data!.enrollments.completed],
+              [t('admin.statUsers'), data.data!.users.total],
+              [t('admin.statInstructors'), data.data!.users.instructors],
+              [t('admin.statPending'), data.data!.courses.pending],
+              [t('admin.statPublished'), data.data!.courses.published],
+              [t('admin.statActive'), data.data!.enrollments.active],
+              [t('admin.statCompleted'), data.data!.enrollments.completed],
             ].map(([label, value]) => (
               <article className="panel" key={label}>
                 <span className="muted">{label}</span>
@@ -84,13 +85,10 @@ function FullAdminDashboard() {
             ))}
           </div>
           <section className="panel">
-            <h2>İnceleme akışı</h2>
-            <p>
-              Eğitmen kursunu incelemeye gönderir. Yönetici onayladığında katalogda yayınlanır;
-              düzeltme istenirse gerekçe eğitmene görünür.
-            </p>
+            <h2>{t('admin.flowTitle')}</h2>
+            <p>{t('admin.flowText')}</p>
             <Link className="button primary" to="/admin/courses?status=PENDING_REVIEW">
-              Kursları incele
+              {t('admin.reviewCourses')}
             </Link>
           </section>
         </>
@@ -126,11 +124,11 @@ export function AdminCourses() {
   });
   return (
     <>
-      <PageTitle eyebrow="YÖNETİCİ ALANI" title="Kurs incelemeleri" />
+      <PageTitle eyebrow={t('admin.area')} title={t('admin.coursesTitle')} />
       <AdminNavigation />
       <WorkspaceQueue />
       <div className="form-grid">
-        <Field label="Kurs durumuna göre filtrele">
+        <Field label={t('admin.filterStatus')}>
           <select
             value={status}
             onChange={(e) => {
@@ -138,22 +136,22 @@ export function AdminCourses() {
               setPage(0);
             }}
           >
-            <option value="">Tüm durumlar</option>
+            <option value="">{t('admin.allStatuses')}</option>
             {['PENDING_REVIEW', 'PUBLISHED', 'DRAFT', 'ARCHIVED'].map((s) => (
               <option key={s} value={s}>
                 {
                   {
-                    PENDING_REVIEW: 'Onay bekliyor',
-                    PUBLISHED: 'Yayında',
-                    DRAFT: 'Taslak',
-                    ARCHIVED: 'Arşivlendi',
+                    PENDING_REVIEW: t('admin.stPending'),
+                    PUBLISHED: t('admin.stPublished'),
+                    DRAFT: t('admin.stDraft'),
+                    ARCHIVED: t('admin.stArchived'),
                   }[s]
                 }
               </option>
             ))}
           </select>
         </Field>
-        <Field label="Kurslarda ara">
+        <Field label={t('admin.searchCourses')}>
           <input
             value={query}
             onChange={(e) => {
@@ -182,7 +180,7 @@ export function AdminCourses() {
               {c.reviewFeedback && <p className="notice">{c.reviewFeedback}</p>}
               <div className="form-actions">
                 <Link className="button secondary" to={`/courses/${c.id}`}>
-                  İçeriği incele
+                  {t('admin.inspectContent')}
                 </Link>
                 {c.status === 'PENDING_REVIEW' && (
                   <>
@@ -193,7 +191,7 @@ export function AdminCourses() {
                         setSelected({ course: c, action: 'APPROVE' });
                       }}
                     >
-                      Onayla
+                      {t('admin.approve')}
                     </button>
                     <button
                       className="button secondary"
@@ -202,7 +200,7 @@ export function AdminCourses() {
                         setSelected({ course: c, action: 'REJECT' });
                       }}
                     >
-                      Düzeltme iste
+                      {t('admin.requestChanges')}
                     </button>
                   </>
                 )}
@@ -214,7 +212,7 @@ export function AdminCourses() {
                       setSelected({ course: c, action: 'ARCHIVE' });
                     }}
                   >
-                    Arşivle
+                    {t('admin.archive')}
                   </button>
                 )}
               </div>
@@ -223,19 +221,16 @@ export function AdminCourses() {
           <Pagination page={page} pages={courses.data.totalPages} onChange={setPage} />
         </>
       ) : (
-        <Empty
-          title="Bu durumda kurs bulunmuyor"
-          text="Filtreyi değiştirerek diğer kursları inceleyebilirsin."
-        />
+        <Empty title={t('admin.emptyCourses')} text={t('admin.emptyCoursesText')} />
       )}
       {selected && (
         <Modal
           title={
             selected.action === 'APPROVE'
-              ? 'Kursu onayla'
+              ? t('admin.approveTitle')
               : selected.action === 'REJECT'
-                ? 'Düzeltme iste'
-                : 'Kursu arşivle'
+                ? t('admin.requestChanges')
+                : t('admin.archiveTitle')
           }
           onClose={() => setSelected(undefined)}
         >
@@ -246,11 +241,11 @@ export function AdminCourses() {
               decision.mutate(String(new FormData(e.currentTarget).get('reason') || ''));
             }}
           >
-            <Field label="Karar gerekçesi">
+            <Field label={t('admin.decisionReason')}>
               <textarea name="reason" required={selected.action !== 'APPROVE'} maxLength={2000} />
             </Field>
             {decision.error && <ErrorBox error={decision.error} />}
-            <Submit busy={decision.isPending}>Kararı kaydet</Submit>
+            <Submit busy={decision.isPending}>{t('admin.saveDecision')}</Submit>
           </form>
         </Modal>
       )}
@@ -281,10 +276,10 @@ export function AdminCategories() {
   });
   return (
     <>
-      <PageTitle eyebrow="YÖNETİCİ ALANI" title="Kategori yönetimi" />
+      <PageTitle eyebrow={t('admin.area')} title={t('admin.categoriesTitle')} />
       <AdminNavigation />
       <section className="panel">
-        <h2>{editing ? 'Kategoriyi düzenle' : 'Kategori ekle'}</h2>
+        <h2>{editing ? t('admin.editCategory') : t('admin.addCategory')}</h2>
         <form
           key={editing?.id || String(save.isSuccess)}
           onSubmit={(e) => {
@@ -292,17 +287,17 @@ export function AdminCategories() {
             save.mutate(Object.fromEntries(new FormData(e.currentTarget)));
           }}
         >
-          <Field label="Kategori adı">
+          <Field label={t('admin.categoryName')}>
             <input name="name" required maxLength={100} defaultValue={editing?.name} />
           </Field>
-          <Field label="Kategori açıklaması">
+          <Field label={t('admin.categoryDescription')}>
             <textarea name="description" maxLength={5000} defaultValue={editing?.description} />
           </Field>
           {save.error && <ErrorBox error={save.error} />}
-          <Submit busy={save.isPending}>Kategoriyi kaydet</Submit>
+          <Submit busy={save.isPending}>{t('admin.saveCategory')}</Submit>
           {editing && (
             <button type="button" className="text-button" onClick={() => setEditing(undefined)}>
-              Vazgeç
+              {t('admin.cancel')}
             </button>
           )}
         </form>
@@ -325,17 +320,16 @@ export function AdminCategories() {
                   save.reset();
                 }}
               >
-                Kategoriyi düzenle
+                {t('admin.editCategory')}
               </button>
               <button
                 className="text-button danger"
                 disabled={remove.isPending}
                 onClick={() => {
-                  if (window.confirm('Kategori silinsin mi? Kurs içeren kategoriler silinemez.'))
-                    remove.mutate(c.id);
+                  if (window.confirm(t('admin.confirmDeleteCategory'))) remove.mutate(c.id);
                 }}
               >
-                Kategoriyi sil
+                {t('admin.deleteCategory')}
               </button>
             </div>
           </article>
@@ -364,15 +358,15 @@ export function AdminEnrollments() {
   return (
     <>
       <PageTitle
-        eyebrow="YÖNETİCİ ALANI"
-        title="Kurs kayıtları"
-        description="Ödeme gerektirmeyen yönetici kayıtlarını ve öğrenci ilerlemesini yönet."
+        eyebrow={t('admin.area')}
+        title={t('admin.enrollTitle')}
+        description={t('admin.enrollDescription')}
       />
       <AdminNavigation />
       <section className="panel">
-        <Field label="Kayıtları görüntülenecek kurs">
+        <Field label={t('admin.enrollCourse')}>
           <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            <option value="">Kurs seçin</option>
+            <option value="">{t('admin.selectCourse')}</option>
             {courses.data?.content.map((c) => (
               <option value={c.id} key={c.id}>
                 {c.title} · {c.status}
@@ -385,8 +379,8 @@ export function AdminEnrollments() {
       {courseId && (
         <>
           <section className="panel">
-            <h2>Öğrenciyi kursa ekle</h2>
-            <Field label="Öğrencilerde ara">
+            <h2>{t('admin.addStudent')}</h2>
+            <Field label={t('admin.searchStudents')}>
               <input value={search} onChange={(e) => setSearch(e.target.value)} />
             </Field>
             <form
@@ -395,9 +389,9 @@ export function AdminEnrollments() {
                 grant.mutate({ ...Object.fromEntries(new FormData(e.currentTarget)), courseId });
               }}
             >
-              <Field label="Kaydedilecek öğrenci">
+              <Field label={t('admin.studentToEnroll')}>
                 <select name="studentId" required>
-                  <option value="">Öğrenci seçin</option>
+                  <option value="">{t('admin.selectStudent')}</option>
                   {users.data?.content.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.firstName} {u.lastName} · {u.email}
@@ -405,13 +399,13 @@ export function AdminEnrollments() {
                   ))}
                 </select>
               </Field>
-              <Field label="Kayıt gerekçesi">
+              <Field label={t('admin.enrollReason')}>
                 <textarea name="reason" required maxLength={1000} />
               </Field>
               {users.error && <ErrorBox error={users.error} />}{' '}
               {grant.error && <ErrorBox error={grant.error} />}{' '}
-              {grant.isSuccess && <Success>Öğrenci kursa kaydedildi.</Success>}
-              <Submit busy={grant.isPending}>Kursa kaydet</Submit>
+              {grant.isSuccess && <Success>{t('admin.enrolled')}</Success>}
+              <Submit busy={grant.isPending}>{t('admin.enrollSubmit')}</Submit>
             </form>
           </section>
           <CourseStudents key={courseId} courseId={courseId} />
@@ -438,7 +432,7 @@ export function AdminAudit() {
   });
   return (
     <>
-      <PageTitle eyebrow="YÖNETİCİ ALANI" title="Yönetici işlem kayıtları" />
+      <PageTitle eyebrow={t('admin.area')} title={t('admin.auditTitle')} />
       <AdminNavigation />
       {audit.isPending ? (
         <Loading />
@@ -450,10 +444,10 @@ export function AdminAudit() {
             <table>
               <thead>
                 <tr>
-                  <th>Tarih</th>
-                  <th>İşlem</th>
-                  <th>Gerekçe</th>
-                  <th>Yönetici / kullanıcı</th>
+                  <th>{t('admin.colDate')}</th>
+                  <th>{t('admin.colAction')}</th>
+                  <th>{t('admin.colReason')}</th>
+                  <th>{t('admin.colActor')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -480,14 +474,14 @@ export function AdminAudit() {
               disabled={page === 0}
               onClick={() => setPage(page - 1)}
             >
-              Önceki
+              {t('admin.previous')}
             </button>
             <button
               className="button secondary"
               disabled={(audit.data?.length || 0) < 25}
               onClick={() => setPage(page + 1)}
             >
-              Sonraki
+              {t('admin.next')}
             </button>
           </div>
         </>
@@ -507,7 +501,7 @@ function WorkspaceQueue() {
   });
   return (
     <section className="panel">
-      <h2>Yayın taslakları</h2>
+      <h2>{t('admin.drafts')}</h2>
       {q.isPending ? (
         <Loading />
       ) : q.error ? (
@@ -519,15 +513,15 @@ function WorkspaceQueue() {
               {w.title} · {w.instructor_name} · Taslak {w.revision}
             </span>
             <button className="button secondary" onClick={() => setSelected(w.course_id)}>
-              Taslağı incele
+              {t('admin.inspectDraft')}
             </button>
           </article>
         ))
       ) : (
-        <p>İnceleme bekleyen yayın taslağı yok.</p>
+        <p>{t('admin.noDrafts')}</p>
       )}
       {selected && (
-        <Modal title="Yayın taslağı incelemesi" onClose={() => setSelected(undefined)}>
+        <Modal title={t('admin.draftReview')} onClose={() => setSelected(undefined)}>
           <CourseWorkspace courseId={selected} review />
         </Modal>
       )}

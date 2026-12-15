@@ -48,6 +48,7 @@
   --c-88a76d: #88a76d;
   --c-8a5a12: #8a5a12;
   --c-a0623a: #a0623a;
+  --c-b4442f: #b4442f;
   --c-b7c798: #b7c798;
   --c-b8860b: #b8860b;
   --c-b9c9ae: #b9c9ae;
@@ -67,6 +68,7 @@
   --c-e0e5da: #e0e5da;
   --c-e0e6d8: #e0e6d8;
   --c-e1ecc9: #e1ecc9;
+  --c-e3e7dc: #e3e7dc;
   --c-e4eacfd9: #e4eacfd9;
   --c-e5e8ed: #e5e8ed;
   --c-e5e9e2: #e5e9e2;
@@ -122,6 +124,7 @@
   --t-234333: #234333;
   --t-25362e: #25362e;
   --t-254b35: #254b35;
+  --t-2f4a2f: #2f4a2f;
   --t-324637: #324637;
   --t-435341: #435341;
   --t-4d724d: #4d724d;
@@ -135,10 +138,12 @@
   --t-56664f: #56664f;
   --t-597048: #566d45;
   --t-597247: #566f44;
+  --t-5a6b55: #5a6b55;
   --t-5a7750: #516e47;
   --t-5c4a24: #5c4a24;
   --t-5c675f: #5c675f;
   --t-5c8051: #4d7142;
+  --t-5d6b5f: #5d6b5f;
   --t-5e8250: #4c703e;
   --t-5f6b62: #5f6b62;
   --t-5f7853: #566f4a;
@@ -237,6 +242,7 @@
   --c-88a76d: #65834a;
   --c-8a5a12: #e5b25d;
   --c-a0623a: #cf8a5c;
+  --c-b4442f: #fc856d;
   --c-b7c798: #4b5633;
   --c-b8860b: #d9a521;
   --c-b9c9ae: #46513e;
@@ -256,6 +262,7 @@
   --c-e0e5da: #32352e;
   --c-e0e6d8: #31352c;
   --c-e1ecc9: #2e351d;
+  --c-e3e7dc: #31332c;
   --c-e4eacfd9: #303421d9;
   --c-e5e8ed: #2e3034;
   --c-e5e9e2: #2f312d;
@@ -311,6 +318,7 @@
   --t-234333: #c0e4d0;
   --t-25362e: #d0e5db;
   --t-254b35: #b6e0c5;
+  --t-2f4a2f: #bedebd;
   --t-324637: #c5ddca;
   --t-435341: #bdd0ba;
   --t-4d724d: #98c097;
@@ -324,10 +332,12 @@
   --t-56664f: #aec0a6;
   --t-597048: #a2bc91;
   --t-597247: #a0bb8d;
+  --t-5a6b55: #a9bca3;
   --t-5a7750: #98b78d;
   --t-5c4a24: #ddc89e;
   --t-5c675f: #aebab1;
   --t-5c8051: #8bb180;
+  --t-5d6b5f: #a9b8ab;
   --t-5e8250: #8aaf7b;
   --t-5f6b62: #aab7ad;
   --t-5f7853: #99b48c;
@@ -425,6 +435,7 @@
   --c-88a76d: #88a76d;
   --c-8a5a12: #8a5a12;
   --c-a0623a: #a0623a;
+  --c-b4442f: #b4442f;
   --c-b7c798: #b7c798;
   --c-b8860b: #b8860b;
   --c-b9c9ae: #b9c9ae;
@@ -444,6 +455,7 @@
   --c-e0e5da: #e0e5da;
   --c-e0e6d8: #e0e6d8;
   --c-e1ecc9: #e1ecc9;
+  --c-e3e7dc: #e3e7dc;
   --c-e4eacfd9: #e4eacfd9;
   --c-e5e8ed: #e5e8ed;
   --c-e5e9e2: #e5e9e2;
@@ -499,6 +511,7 @@
   --t-234333: #234333;
   --t-25362e: #25362e;
   --t-254b35: #254b35;
+  --t-2f4a2f: #2f4a2f;
   --t-324637: #324637;
   --t-435341: #435341;
   --t-4d724d: #4d724d;
@@ -512,10 +525,12 @@
   --t-56664f: #56664f;
   --t-597048: #566d45;
   --t-597247: #566f44;
+  --t-5a6b55: #5a6b55;
   --t-5a7750: #516e47;
   --t-5c4a24: #5c4a24;
   --t-5c675f: #5c675f;
   --t-5c8051: #4d7142;
+  --t-5d6b5f: #5d6b5f;
   --t-5e8250: #4c703e;
   --t-5f6b62: #5f6b62;
   --t-5f7853: #566f4a;
@@ -3892,5 +3907,214 @@ a.stat-card:hover {
 @media (min-width: 761px) {
   .admin-tabs {
     display: none;
+  }
+}
+
+/* Phase 3: notifications, deadlines, grades and grading queue */
+.icon-button.bell {
+  position: relative;
+}
+.bell-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--c-b4442f);
+  color: var(--t-ffffff);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.count-pill {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--c-eef3e9);
+  color: var(--t-4d724d);
+  font-size: 11px;
+  font-weight: 700;
+}
+.button.primary .count-pill {
+  background: var(--c-ffffff);
+  color: var(--t-2f4a2f);
+}
+.badge.state-completed {
+  color: var(--t-4d724d);
+  background: var(--c-edf4e6);
+}
+.badge.state-overdue {
+  color: var(--t-a34848);
+  background: var(--c-fcf0ed);
+  margin-left: 6px;
+}
+.badge.state-changes_requested {
+  color: var(--t-887044);
+  background: var(--c-fff6e6);
+}
+.badge.state-not_open,
+.badge.state-open {
+  color: var(--t-5a6b55);
+  background: var(--c-f2f4f0);
+}
+.row-overdue td:first-child {
+  box-shadow: inset 3px 0 0 var(--c-b4442f);
+}
+.work-row.is-overdue svg {
+  color: var(--t-b4442f);
+}
+.work-row a {
+  color: inherit;
+}
+.compact-field {
+  margin-bottom: 0;
+  min-width: 200px;
+}
+.table-title {
+  padding: 20px 22px 4px;
+  margin: 0;
+  font-size: 15px;
+}
+.table-panel .empty-inline {
+  padding: 0 22px 20px;
+}
+.feedback-cell {
+  max-width: 360px;
+  white-space: pre-wrap;
+}
+.small-note-list {
+  margin: 0 0 18px;
+  padding-left: 18px;
+  color: var(--t-6f7b66);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.deadline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+  padding: 16px 0;
+  border-top: 1px solid var(--c-ecf0e5);
+}
+.deadline-row .field {
+  margin-bottom: 0;
+}
+.deadline-row .deadline-title {
+  align-self: center;
+}
+.deadline-row > .error-text,
+.deadline-row > .success-text,
+.deadline-row > .notice {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.grading-detail .submission-body {
+  max-height: 340px;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--c-ecf0e5);
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.inbox-item {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--c-ecf0e5);
+}
+.inbox-item:last-child {
+  border-bottom: 0;
+}
+.inbox-item .unread-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.inbox-item.unread .unread-dot {
+  background: var(--c-b4442f);
+}
+.inbox-item h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.inbox-item.unread h3 {
+  font-weight: 700;
+}
+.inbox-item p {
+  margin: 0 0 6px;
+}
+.inbox-item small {
+  color: var(--t-6f7b66);
+}
+.inbox-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.lesson-row .due-mark {
+  display: block;
+  font-size: 11px;
+  color: var(--t-887044);
+}
+.lesson-row .due-mark.overdue {
+  color: var(--t-b4442f);
+}
+@media (max-width: 760px) {
+  .deadline-row {
+    grid-template-columns: 1fr;
+  }
+  .inbox-item {
+    grid-template-columns: 10px minmax(0, 1fr);
+  }
+  .inbox-actions {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* Phone widths: assessment tables become one card per row, each cell labelled by its column. */
+@media (max-width: 640px) {
+  .table-scroll .stack-table {
+    min-width: 0;
+  }
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+  .stack-table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--c-e3e7dc);
+  }
+  .stack-table td {
+    padding: 4px 0;
+    border: 0;
+  }
+  .stack-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--t-5d6b5f);
   }
 }

@@ -123,7 +123,7 @@ public class LearningManagementService {
             "select count(*) as total,count(*) filter(where status='ACTIVE') as active,count(*) filter(where status='COMPLETED') as completed,coalesce(avg(progress_percentage),0) as average_progress from enrollments"
         );
         return jdbc.queryForMap(
-            "select count(*) as total,count(*) filter(where status='ACTIVE') as active,count(*) filter(where status='COMPLETED') as completed,coalesce(avg(progress_percentage),0) as average_progress from enrollments where student_id=?",
+            "select count(*) as total,count(*) filter(where status='ACTIVE') as active,count(*) filter(where status='COMPLETED') as completed,coalesce(avg(progress_percentage),0) as average_progress,coalesce(sum(completed_lessons),0) as completed_lessons from enrollments where student_id=?",
             student
         );
     }

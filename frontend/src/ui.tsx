@@ -277,7 +277,7 @@ export function Modal({
     >
       <div className="modal-heading">
         <h2>{title}</h2>
-        <button className="icon-button" aria-label="Kapat" onClick={onClose}>
+        <button className="icon-button" aria-label={t('common.close')} onClick={onClose}>
           <X />
         </button>
       </div>

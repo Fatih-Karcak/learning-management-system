@@ -141,13 +141,20 @@ async function mockApi(page: Page, role = 'STUDENT') {
       path.endsWith('/announcements') ||
       path.endsWith('/bookmarks') ||
       path.endsWith('/wishlist') ||
-      path.endsWith('/inbox') ||
+      path.endsWith('/deadlines') ||
+      path === '/api/v1/courses/assessments/my/plan' ||
       path.endsWith('/workspaces') ||
       path.endsWith('/versions') ||
       path.endsWith('/recommendations') ||
       path.endsWith('/invitations')
     )
       data = [];
+    else if (path === '/api/v1/notifications/inbox')
+      data = { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, unread: 0 };
+    else if (path === '/api/v1/notifications/inbox/unread-count') data = { unread: 0 };
+    else if (path === '/api/v1/enrollments/summary')
+      data = { active: 1, completed: 0, inactive: 0, total: 1, completed_lessons: 0 };
+    else if (path === '/api/v1/enrollments/course/course-1/mine') data = enrollment;
     else if (path === '/api/v1/courses/course-1') data = course;
     else if (
       [

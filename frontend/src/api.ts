@@ -101,8 +101,57 @@ export const money = (value: number, currency = 'TRY') =>
     currency,
     maximumFractionDigits: 2,
   }).format(value || 0);
+/**
+ * Parses a time sent by the API. Newer endpoints send absolute instants ("…Z"); older ones send
+ * UTC wall-clock values without a zone ("2026-03-01T09:00:00"), which `new Date()` would read as
+ * the viewer's local time (three hours off in Istanbul). Both are treated as UTC here.
+ */
+export function serverDate(value: string | number | Date): Date {
+  if (value instanceof Date || typeof value === 'number') return new Date(value);
+  const zoneless = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value);
+  return new Date(zoneless ? `${value.replace(' ', 'T')}Z` : value);
+}
 export const date = (value: string) =>
-  new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium' }).format(new Date(value));
+  new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium' }).format(serverDate(value));
+/** Date and time in the viewer's own time zone. */
+export const dateTime = (value: string) =>
+  new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
+    serverDate(value),
+  );
+export const number = (value: number, digits = 1) =>
+  new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: digits }).format(value);
+/** "in 3 days" / "2 hours ago", in the current language. */
+export function relativeTime(value: string, now = Date.now()) {
+  const diff = serverDate(value).getTime() - now;
+  const abs = Math.abs(diff);
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['day', 86400000],
+    ['hour', 3600000],
+    ['minute', 60000],
+  ];
+  const format = new Intl.RelativeTimeFormat(intlLocale(), { numeric: 'auto' });
+  for (const [unit, size] of units)
+    if (abs >= size || unit === 'minute') return format.format(Math.round(diff / size), unit);
+  return format.format(0, 'minute');
+}
+/** Today's calendar date (YYYY-MM-DD) in the viewer's time zone. */
+export function localDay(d = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+/** ISO instant -> value for <input type="datetime-local"> in the viewer's time zone. */
+export function toLocalInput(value?: string | null) {
+  if (!value) return '';
+  const d = serverDate(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+/** <input type="datetime-local"> value (viewer's local time) -> ISO instant in UTC. */
+export function fromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
 export const levels = labelMap('level', ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'ALL_LEVELS']);
 export const roleLabels = labelMap('role', ['STUDENT', 'INSTRUCTOR', 'ADMIN']);
 export const lessonTypes = labelMap('lessonType', ['VIDEO', 'ARTICLE', 'QUIZ', 'ASSIGNMENT']);

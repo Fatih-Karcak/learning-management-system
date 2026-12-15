@@ -17,6 +17,15 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) 
 describe('translations', () => {
   afterEach(() => setLocale('tr'));
 
+  it('uses English singular forms only for a count of one', () => {
+    setLocale('en');
+    expect(t('studio.students', { n: 1 })).toBe('1 student');
+    expect(t('studio.students', { n: 2 })).toBe('2 students');
+    expect(t('studio.students', { n: 0 })).toBe('0 students');
+    setLocale('tr');
+    expect(t('studio.students', { n: 1 })).toBe('1 öğrenci');
+  });
+
   it('use the same placeholders in every language', () => {
     for (const key of Object.keys(tr) as (keyof typeof tr)[])
       expect(placeholders(en[key]), key).toEqual(placeholders(tr[key]));
