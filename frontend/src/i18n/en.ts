@@ -1,12 +1,12 @@
-import { workflowEn } from './areas/workflow';
-import { errorsEn } from './areas/errors';
-import { sharedEn } from './areas/shared';
-import { accountEn } from './areas/account';
-import { workspaceEn } from './areas/workspace';
-import { studioEn } from './areas/studio';
-import { learningEn } from './areas/learning';
-import { catalogEn } from './areas/catalog';
-import { assessmentsEn } from './areas/assessments';
+import { workflowEn } from './areas/workflow.en';
+import { errorsEn } from './areas/errors.en';
+import { sharedEn } from './areas/shared.en';
+import { accountEn } from './areas/account.en';
+import { workspaceEn } from './areas/workspace.en';
+import { studioEn } from './areas/studio.en';
+import { learningEn } from './areas/learning.en';
+import { catalogEn } from './areas/catalog.en';
+import { assessmentsEn } from './areas/assessments.en';
 import type { MessageKey } from './tr';
 
 /** English. The type requires a translation for every key of the Turkish source dictionary. */

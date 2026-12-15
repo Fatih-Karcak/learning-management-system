@@ -10,7 +10,8 @@ vi.stubGlobal('document', { documentElement: { lang: 'tr' } });
 
 const { en } = await import('./en');
 const { tr } = await import('./tr');
-const { getLocale, labelMap, setLocale, t } = await import('.');
+const { getLocale, labelMap, loadLocale, setLocale, t } = await import('.');
+await loadLocale('en');
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

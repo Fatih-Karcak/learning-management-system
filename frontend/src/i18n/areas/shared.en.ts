@@ -1,0 +1,27 @@
+import type { sharedTr } from './shared';
+
+export const sharedEn: Record<keyof typeof sharedTr, string> = {
+  'editor.bold': 'Bold',
+  'editor.italic': 'Italic',
+  'editor.heading': 'Heading',
+  'editor.bullets': 'Bulleted list',
+  'editor.numbered': 'Numbered list',
+  'editor.quote': 'Quote',
+  'editor.code': 'Code block',
+  'editor.placeholderText': 'text',
+  'editor.tooLong': 'The text exceeds the length limit.',
+  'editor.toolbar': 'Text formatting',
+  'editor.linkPrompt': 'HTTPS link',
+  'editor.linkText': 'link text',
+  'editor.invalidLink': 'Enter a valid HTTPS link.',
+  'editor.link': 'Link',
+  'editor.preview': 'Preview text',
+  'editor.previewRegion': 'Formatted text',
+  'editor.previewEmpty': 'Write some text to preview.',
+  'player.captionLoadFailed': 'Captions could not be loaded',
+  'player.captionTooLarge': 'The caption file is too large',
+  'security.savePrefs': 'Save preferences',
+  'admin.saveCategory': 'Save category',
+  'admin.enrollSubmit': 'Enroll in course',
+  'editor.copyMissing': 'The lesson to copy was not found.',
+};

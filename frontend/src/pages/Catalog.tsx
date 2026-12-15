@@ -15,7 +15,7 @@ import {
 import { useAuth } from '../auth';
 import { api, date, levels, localDay, number, relativeTime } from '../api';
 import { t } from '../i18n';
-import { UpcomingWork } from './Assessments';
+import { UpcomingWork } from './PlanWidgets';
 import type { Category, Course, Enrollment, Page } from '../types';
 import { CourseCard, Empty, ErrorBox, Loading, PageTitle, Pagination } from '../ui';
 import { WeeklyProgress } from '../WeeklyProgress';

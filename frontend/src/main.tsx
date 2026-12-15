@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './auth';
 import { ApiError } from './api';
 import App from './App';
-import { useLocale } from './i18n';
+import { localeReady, useLocale } from './i18n';
 import './styles.css';
 
 const client = new QueryClient({
@@ -32,14 +32,17 @@ const client = new QueryClient({
 function LocalizedApp() {
   return <App key={useLocale()} />;
 }
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={client}>
-      <BrowserRouter>
-        <AuthProvider>
-          <LocalizedApp />
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
-  </React.StrictMode>,
+// A visitor who chose English waits for that dictionary (a few kB) instead of seeing Turkish first.
+void localeReady.then(() =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <AuthProvider>
+            <LocalizedApp />
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  ),
 );

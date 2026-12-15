@@ -8,7 +8,8 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('document', { documentElement: { lang: 'tr' } });
 vi.stubGlobal('window', { location: { origin: 'https://learn.example' }, dispatchEvent: vi.fn() });
 
-const { setLocale } = await import('./i18n');
+const { loadLocale, setLocale } = await import('./i18n');
+await loadLocale('en');
 const { api, describeError, ApiError } = await import('./api');
 
 describe('API errors', () => {

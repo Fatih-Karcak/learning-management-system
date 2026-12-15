@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { en, enSingular } from './en';
 import { tr, type MessageKey } from './tr';
 
 /**
@@ -13,7 +12,28 @@ import { tr, type MessageKey } from './tr';
 export type Locale = 'tr' | 'en';
 export type { MessageKey };
 export const locales: Locale[] = ['tr', 'en'];
-const dictionaries: Record<Locale, Record<MessageKey, string>> = { tr, en };
+/**
+ * Turkish is bundled (it is the default and the fallback for every key); other languages are
+ * separate chunks fetched only when chosen, so a Turkish visitor never downloads English text.
+ */
+const dictionaries: Partial<Record<Locale, Record<MessageKey, string>>> = { tr };
+let enSingular: Partial<Record<MessageKey, string>> = {};
+const loading = new Map<Locale, Promise<void>>();
+
+/** Loads a language's dictionary once; resolves when t() can use it. */
+export function loadLocale(locale: Locale): Promise<void> {
+  if (dictionaries[locale]) return Promise.resolve();
+  let pending = loading.get(locale);
+  if (!pending) {
+    pending = import('./en').then((m) => {
+      dictionaries.en = m.en;
+      enSingular = m.enSingular;
+    });
+    pending.catch(() => loading.delete(locale));
+    loading.set(locale, pending);
+  }
+  return pending;
+}
 const storageKey = 'ileri.locale';
 const listeners = new Set<() => void>();
 
@@ -26,14 +46,23 @@ function initialLocale(): Locale {
   }
   return 'tr';
 }
-let current: Locale = initialLocale();
+let current: Locale = 'tr';
+const preferred = initialLocale();
+/** Resolves once the visitor's saved language can be shown; render after it. */
+export const localeReady: Promise<void> =
+  preferred === 'tr' ? Promise.resolve() : setLocale(preferred).catch(() => undefined);
 if (typeof document !== 'undefined') document.documentElement.lang = current;
 
 export function getLocale(): Locale {
   return current;
 }
-export function setLocale(next: Locale) {
-  if (next === current) return;
+/**
+ * Switches the language. A language that is not loaded yet is fetched first; the switch (and the
+ * re-render it triggers) happens once its text is available, so nothing renders half-translated.
+ */
+export function setLocale(next: Locale): Promise<void> {
+  if (next === current) return Promise.resolve();
+  if (!dictionaries[next]) return loadLocale(next).then(() => setLocale(next));
   current = next;
   try {
     localStorage.setItem(storageKey, next);
@@ -42,6 +71,7 @@ export function setLocale(next: Locale) {
   }
   document.documentElement.lang = next;
   listeners.forEach((listener) => listener());
+  return Promise.resolve();
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -65,7 +95,7 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   // English needs a singular form for "{n} …" texts; Turkish uses the same form after a number.
   const singular =
     current === 'en' && params && String(params.n) === '1' ? enSingular[key] : undefined;
-  const template = singular ?? dictionaries[current][key] ?? tr[key] ?? key;
+  const template = singular ?? dictionaries[current]?.[key] ?? tr[key] ?? key;
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match,

@@ -35,7 +35,7 @@ import {
   Submit,
 } from '../ui';
 import VideoPlayer from '../VideoPlayer';
-import { UpcomingWork } from './Assessments';
+import { UpcomingWork } from './PlanWidgets';
 import { t } from '../i18n';
 
 const lessonTypeIcons = {
